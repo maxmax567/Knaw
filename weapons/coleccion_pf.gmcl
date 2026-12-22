@@ -1,0 +1,114 @@
+# Coleccion de armas .gmcl: varias armas en un solo archivo.
+# Los materiales de aqui arriba son compartidos por todas las armas
+# del pack. Cada arma va entre  weapon "Nombre"  y  end.
+# En el menu cada una sale como entrada propia.
+collection "Pack PF"
+
+material gunmetal color 0.12 0.13 0.15 rough 0.55 metal 0.55
+material polymer color 0.08 0.08 0.09 rough 0.9
+material steel color 0.32 0.34 0.37 rough 0.45 metal 0.7
+material sleeve color 0.18 0.22 0.28 rough 0.95
+material glove color 0.09 0.085 0.07 rough 0.95
+material lens color 0.15 0.45 0.85 rough 0.15 metal 0.2 glow 0.7
+
+weapon "M4A1"
+stat damage 30
+stat damage_min 12
+stat falloff_start 26
+stat falloff_end 88
+stat bullet_velocity 680
+stat bullet_gravity 2.4
+stat headshot_mult 1.6
+stat rpm 800
+stat mag 30
+stat reserve 120
+stat reload 2.0
+stat auto 1
+stat pellets 1
+stat spread_hip 0.024
+stat spread_ads 0.0035
+stat recoil 0.0088
+stat kick 0.024
+stat ads_fov 55
+stat ads_speed 1.05
+sound assets/sounds/shoot_rifle.wav pitch 1.07
+muzzle pos 0 0.035 -0.54
+sight pos 0 0.13 -0.28
+eject pos 0.045 0.055 0.02 rot 0 0 -55
+pose hip pos 0.27 -0.24 -0.60 rot 0 0 0
+pose ads pos 0 -0.13 -0.60 rot 0 0 0
+slot optic pos 0 0.082 -0.04
+slot grip pos 0 -0.02 -0.32
+slot barrel pos 0 0.035 -0.54
+slot mag pos 0 -0.095 -0.01
+anim reload dip 0.09 tilt 0.58
+anim draw dip 0.20 time 0.36
+anim shoot roll 0.018
+part box gunmetal pos 0 0.02 0.03 size 0.055 0.085 0.32
+part cyl gunmetal pos 0 0.035 -0.30 radius 0.030 height 0.30 rot 90 0 0 sides 10
+part cyl steel pos 0 0.035 -0.50 radius 0.013 height 0.14 rot 90 0 0 sides 8
+part box polymer pos 0 0.015 0.26 size 0.045 0.075 0.20
+part wedge polymer pos 0 -0.055 0.10 size 0.04 0.11 0.055 rot 180 0 0
+part box polymer pos 0 -0.085 -0.01 size 0.038 0.13 0.06 rot 10 0 0
+part box gunmetal pos 0 0.085 -0.02 size 0.03 0.035 0.24
+part box steel pos 0 0.115 -0.28 size 0.008 0.045 0.012
+part box sleeve pos 0.10 -0.16 0.16 size 0.09 0.09 0.30 rot 18 -14 0
+part box glove pos 0.015 -0.075 0.095 size 0.055 0.06 0.07
+part box sleeve pos -0.09 -0.17 -0.22 size 0.09 0.09 0.30 rot 24 16 0
+part box glove pos -0.01 -0.045 -0.33 size 0.06 0.055 0.08
+end
+
+weapon "AWP"
+stat damage 112
+stat damage_min 78
+stat falloff_start 60
+stat falloff_end 160
+stat bullet_velocity 850
+stat bullet_gravity 1.8
+stat headshot_mult 1.5
+stat rpm 41
+stat mag 5
+stat reserve 25
+stat reload 3.1
+stat auto 0
+stat pellets 1
+stat spread_hip 0.055
+stat spread_ads 0.0008
+stat recoil 0.045
+stat kick 0.085
+stat ads_fov 28
+stat ads_speed 0.78
+sound assets/sounds/shoot_sniper.wav pitch 1.0
+muzzle pos 0 0.04 -0.78
+sight pos 0 0.16 -0.05
+eject pos 0.05 0.06 0.08 rot 0 0 -60
+pose hip pos 0.28 -0.25 -0.66 rot 0 0 0
+pose ads pos 0 -0.16 -0.58 rot 0 0 0
+slot optic pos 0 0.115 0.06
+slot grip pos 0 -0.03 -0.42
+slot barrel pos 0 0.04 -0.78
+slot mag pos 0 -0.08 0.03
+anim reload dip 0.12 tilt 0.75
+anim draw dip 0.28 time 0.55
+anim shoot roll 0.06
+part box gunmetal pos 0 0.02 0.05 size 0.06 0.09 0.42
+part cyl steel pos 0 0.04 -0.52 radius 0.016 height 0.55 rot 90 0 0 sides 10
+part cyl gunmetal pos 0 0.04 -0.78 radius 0.024 height 0.07 rot 90 0 0 sides 10
+part wedge polymer pos 0 -0.01 0.34 size 0.05 0.13 0.26 rot 180 0 0
+part wedge polymer pos 0 -0.06 0.14 size 0.04 0.11 0.055 rot 180 0 0
+part box polymer pos 0 -0.075 0.03 size 0.04 0.10 0.07 rot 8 0 0
+part sphere steel pos 0.055 0.045 0.10 radius 0.018
+part cyl steel pos 0.035 0.045 0.10 radius 0.008 height 0.05 rot 0 0 90 sides 6
+group scope pos 0 0.16 -0.02
+part cyl gunmetal pos 0 0 0 radius 0.027 height 0.24 rot 90 0 0 sides 12 parent scope
+part cyl gunmetal pos 0 0 0.10 radius 0.032 height 0.05 rot 90 0 0 sides 12 parent scope
+part cyl lens pos 0 0 -0.125 radius 0.023 height 0.006 rot 90 0 0 sides 12 parent scope
+part cyl gunmetal pos 0 0.04 0 radius 0.014 height 0.03 sides 8 parent scope
+part box gunmetal pos 0 -0.045 0.02 size 0.03 0.04 0.05 parent scope
+part cyl steel pos -0.045 -0.10 -0.48 radius 0.007 height 0.22 rot 12 0 18 sides 6
+part cyl steel pos 0.045 -0.10 -0.48 radius 0.007 height 0.22 rot 12 0 -18 sides 6
+part box sleeve pos 0.10 -0.16 0.18 size 0.09 0.09 0.30 rot 18 -14 0
+part box glove pos 0.015 -0.08 0.13 size 0.055 0.06 0.07
+part box sleeve pos -0.09 -0.18 -0.30 size 0.09 0.09 0.32 rot 24 16 0
+part box glove pos -0.01 -0.05 -0.42 size 0.06 0.055 0.08
+end

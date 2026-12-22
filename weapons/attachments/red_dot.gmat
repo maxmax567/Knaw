@@ -1,0 +1,14 @@
+# Punto rojo: ADS rapido, sight bajo.
+attachment "Punto rojo" optic
+stat ads_fov_add -3
+stat ads_speed_mult 1.12
+stat spread_ads_mult 0.85
+sight pos 0 0.038 0
+material body color 0.08 0.08 0.09 rough 0.6 metal 0.35
+material dot color 1.0 0.15 0.10 glow 2.2
+part box body pos 0 0.038 0 size 0.012 0.062 0.055
+part box body pos -0.026 0.038 0 size 0.008 0.062 0.055
+part box body pos 0.026 0.038 0 size 0.008 0.062 0.055
+part box body pos 0 0.070 0 size 0.06 0.008 0.055
+part sphere dot pos 0 0.038 -0.01 radius 0.004 sides 8
+part box body pos 0 0.004 0 size 0.04 0.014 0.05

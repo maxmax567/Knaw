@@ -1,0 +1,14 @@
+# Mira ACOG x4: mas zoom, ADS mas lento, menos dispersion apuntando.
+attachment "ACOG x4" optic
+stat ads_fov_add -14
+stat ads_speed_mult 0.88
+stat spread_ads_mult 0.65
+sight pos 0 0.045 0
+material body color 0.10 0.10 0.11 rough 0.55 metal 0.4
+material lens color 0.15 0.45 0.85 rough 0.15 metal 0.2 glow 0.7
+group scope pos 0 0 0
+part cyl body pos 0 0.045 -0.01 radius 0.026 height 0.13 rot 90 0 0 sides 12 parent scope
+part cyl body pos 0 0.045 0.045 radius 0.030 height 0.035 rot 90 0 0 sides 12 parent scope
+part cyl lens pos 0 0.045 -0.077 radius 0.022 height 0.006 rot 90 0 0 sides 12 parent scope
+part cyl body pos 0 0.082 -0.01 radius 0.013 height 0.028 sides 8 parent scope
+part box body pos 0 0.012 0 size 0.034 0.03 0.07 parent scope

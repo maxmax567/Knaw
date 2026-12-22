@@ -1,0 +1,8 @@
+# Cargador extendido: +12 balas, recarga mas lenta.
+attachment "Cargador extendido" mag
+stat mag_add 12
+stat reserve_add 36
+stat reload_mult 1.18
+stat ads_speed_mult 0.95
+material polymer color 0.11 0.11 0.12 rough 0.85
+part box polymer pos 0 -0.035 0.01 size 0.036 0.13 0.055 rot 12 0 0

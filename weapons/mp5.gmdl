@@ -1,0 +1,60 @@
+# MP5: subfusil rapido y controlable.
+weapon "MP5"
+stat damage 24
+stat headshot_mult 1.5
+stat rpm 800
+stat mag 32
+stat reserve 128
+stat reload 1.9
+stat auto 1
+stat pellets 1
+stat spread_hip 0.020
+stat spread_ads 0.0035
+stat recoil 0.0075
+stat kick 0.020
+stat ads_fov 56
+stat ads_speed 1.12
+muzzle pos 0 0.03 -0.44
+pose hip pos 0.26 -0.235 -0.58 rot 0 0 0
+pose ads pos 0 -0.128 -0.58 rot 0 0 0
+sound assets/sounds/shoot_smg.wav pitch 1.0
+stat damage_min 8
+stat falloff_start 18
+stat falloff_end 60
+stat bullet_velocity 420
+stat bullet_gravity 3.0
+sight pos 0 0.128 -0.22
+eject pos 0.04 0.05 0.02 rot 0 0 -55
+slot optic pos 0 0.082 -0.02
+slot grip pos 0 -0.02 -0.26
+slot barrel pos 0 0.03 -0.44
+slot mag pos 0 -0.09 0.0
+anim reload dip 0.08 tilt 0.55
+anim draw dip 0.18 time 0.32
+anim shoot roll 0.015
+
+material gunmetal color 0.11 0.12 0.14 rough 0.5 metal 0.6
+material polymer color 0.07 0.07 0.08 rough 0.9
+material steel color 0.30 0.32 0.35 rough 0.45 metal 0.7
+material sleeve color 0.16 0.20 0.26 rough 0.95
+material glove color 0.09 0.085 0.07 rough 0.95
+
+part box gunmetal pos 0 0.02 0.02 size 0.055 0.085 0.34
+part cyl gunmetal pos 0 0.055 -0.02 radius 0.026 height 0.36 rot 90 0 0 sides 8
+part box polymer pos 0 0.0 -0.20 size 0.062 0.075 0.20
+part cyl steel pos 0 0.03 -0.34 radius 0.013 height 0.12 rot 90 0 0 sides 8
+part cyl gunmetal pos 0 0.03 -0.41 radius 0.02 height 0.05 rot 90 0 0 sides 8
+part cyl gunmetal pos 0 0.095 -0.28 radius 0.028 height 0.018 rot 90 0 0 sides 10 top 0.028
+part box gunmetal pos 0 0.095 -0.28 size 0.008 0.045 0.012
+part box gunmetal pos 0 0.09 0.14 size 0.035 0.035 0.05
+part box polymer pos 0 0.01 0.27 size 0.045 0.06 0.20
+part box polymer pos 0 -0.01 0.38 size 0.05 0.11 0.03
+part box polymer pos 0 -0.08 0.10 size 0.042 0.125 0.055 rot -18 0 0
+part box gunmetal pos 0 -0.05 0.03 size 0.013 0.012 0.07
+part box gunmetal pos 0 -0.10 -0.02 size 0.04 0.14 0.055 rot 14 0 0
+part box gunmetal pos 0 -0.20 -0.055 size 0.04 0.12 0.05 rot 24 0 0
+part box steel pos 0.04 0.035 0.08 size 0.035 0.018 0.025
+part box glove pos 0 -0.09 0.12 size 0.07 0.075 0.095 rot 12 0 0
+part box sleeve pos 0.05 -0.19 0.30 size 0.105 0.105 0.36 rot 24 10 0
+part box glove pos -0.01 -0.045 -0.20 size 0.07 0.075 0.095 rot 12 0 0
+part box sleeve pos -0.13 -0.18 -0.02 size 0.095 0.095 0.38 rot 16 -24 0

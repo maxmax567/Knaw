@@ -1,0 +1,168 @@
+# Circuito de movimiento PF. Formato .map: ver docs/MAP_FORMAT.md
+map "Circuito PF"
+meta author "PF Team"
+meta description "Circuito de movimiento al atardecer: slides, vaults y regalos rompibles."
+meta players 2-12
+meta modes "TDM"
+sky top 0.16 0.24 0.52 horizon 0.98 0.55 0.30 ground 0.12 0.08 0.07
+fog color 0.85 0.55 0.42 density 0.005
+sun rot -24 -58 0 color 1.0 0.62 0.38 intensity 1.15
+ambient color 0.55 0.45 0.55 energy 0.45
+include "materials/comunes.txt"
+# Spawns por equipo: A al sur mirando al norte, B al norte mirando al sur
+spawn team A pos -4.5 0.1 30 yaw 0
+spawn team A pos -1.5 0.1 31 yaw 0
+spawn team A pos 1.5 0.1 31 yaw 0
+spawn team A pos 4.5 0.1 30 yaw 0
+spawn team B pos -4.5 0.1 -33 yaw 180
+spawn team B pos -1.5 0.1 -34 yaw 180
+spawn team B pos 1.5 0.1 -34 yaw 180
+spawn team B pos 4.5 0.1 -33 yaw 180
+
+# --- Materiales con textura ---
+texture concrete assets/textures/concrete.png uv 5 rough 0.94
+texture floor assets/textures/metal_floor.png uv 18 rough 0.58 metal 0.35
+texture wall assets/textures/wall_panel.png uv 5 rough 0.72 metal 0.22
+texture crate assets/textures/crate.png uv 1 rough 0.88
+texture blue assets/textures/container_blue.png uv 1 rough 0.62 metal 0.28
+texture red assets/textures/container_red.png uv 1 rough 0.62 metal 0.28
+texture green assets/textures/container_green.png uv 1 rough 0.62 metal 0.28
+
+# --- Materiales de color plano ---
+color dark_metal 0.10 0.12 0.14 rough 0.48 metal 0.65
+color bronze 0.48 0.31 0.16 rough 0.42 metal 0.72
+color cyan 0.05 0.85 1.0 rough 0.25 glow 2.6
+color orange 1.0 0.42 0.06 rough 0.25 glow 2.4
+color white 0.88 0.90 0.92 rough 0.7
+
+# --- Suelo y perimetro ---
+box floor pos 0 -0.25 0 size 104 0.5 104
+box wall pos 0 2.0 -38 size 70 4.0 1.0
+box wall pos 0 2.0 38 size 70 4.0 1.0
+box wall pos -34 2.0 0 size 1.0 4.0 77
+box wall pos 34 2.0 0 size 1.0 4.0 77
+
+# --- Pista central con marcas cada 10 m ---
+box cyan pos -4.2 0.025 0 size 0.16 0.05 68 nocollide
+box cyan pos 4.2 0.025 0 size 0.16 0.05 68 nocollide
+box white pos 0 0.02 24 size 8.4 0.04 0.18 nocollide
+box white pos 0 0.02 14 size 8.4 0.04 0.18 nocollide
+box white pos 0 0.02 4 size 8.4 0.04 0.18 nocollide
+box white pos 0 0.02 -6 size 8.4 0.04 0.18 nocollide
+box white pos 0 0.02 -16 size 8.4 0.04 0.18 nocollide
+box white pos 0 0.02 -26 size 8.4 0.04 0.18 nocollide
+sign "SPRINT + C = SLIDE" pos 0 2.6 25.5
+
+# --- Muros de vault de tres alturas ---
+box concrete pos 0 0.40 18 size 7.0 0.80 0.55
+box orange pos 0 0.84 18 size 7.1 0.08 0.65 nocollide
+sign "VAULT 0.8" pos -6.2 1.5 18
+box concrete pos 0 0.55 12 size 7.0 1.10 0.55
+box orange pos 0 1.14 12 size 7.1 0.08 0.65 nocollide
+sign "VAULT 1.1" pos -6.2 1.8 12
+box concrete pos 0 0.675 6 size 7.0 1.35 0.55
+box orange pos 0 1.39 6 size 7.1 0.08 0.65 nocollide
+sign "VAULT 1.35" pos -6.2 2.1 6
+
+# --- Pared con ventana ---
+box wall pos -5.55 1.8 -2 size 8.9 3.6 0.6
+box wall pos 5.55 1.8 -2 size 8.9 3.6 0.6
+box concrete pos 0 0.5 -2 size 2.2 1.0 0.6
+box wall pos 0 2.925 -2 size 2.2 1.35 0.6
+box cyan pos 0 1.04 -2 size 2.3 0.08 0.7 nocollide
+sign "VENTANA: SPRINT + ESPACIO" pos 0 4.15 -2
+
+# --- Muro alto para super jump ---
+box concrete pos 0 1.3 -14 size 8.0 2.6 0.6
+box orange pos 0 2.64 -14 size 8.1 0.08 0.7 nocollide
+sign "SUPER JUMP: ESPACIO + Z" pos 0 3.6 -14
+sign "DIVE: SHIFT + Z" pos 0 2.4 -20
+
+# --- Cajas escalonadas al este ---
+box crate pos 11 0.35 18 size 1.6 0.7 1.6
+box crate pos 13 0.55 16 size 1.6 1.1 1.6
+box crate pos 15 0.75 14 size 1.6 1.5 1.6
+box crate pos 12 0.6 8 size 2.4 1.2 2.4
+box crate pos 12 1.8 8 size 1.7 1.2 1.7
+sign "CAJAS" pos 13 3.2 14
+
+# --- Tunel prone al oeste ---
+box dark_metal pos -16 1.08 14 size 6.0 0.28 9.0
+box concrete pos -18.85 0.47 14 size 0.3 0.94 9.0
+box concrete pos -13.15 0.47 14 size 0.3 0.94 9.0
+sign "PRONE: C C o CTRL" pos -16 1.9 18.8
+
+# --- Plataforma este con rampa ---
+box concrete pos 17 1.4 -8 size 12.0 2.8 14.0
+box bronze pos 17 2.86 -8 size 12.2 0.12 14.2 nocollide
+wedge dark_metal pos 17 1.4 2.5 size 5.0 2.8 7.0
+sign "RAMPA" pos 17 2.2 6.5
+box crate pos 20 3.8 -11 size 2.0 1.6 2.0
+
+# --- Plataforma oeste con escalera y bajada para zingus ---
+box concrete pos -17 1.6 -10 size 12.0 3.2 14.0
+box bronze pos -17 3.26 -10 size 12.2 0.12 14.2 nocollide
+ladder pos -17 0 -2.82 top 3.2 normal 0 0 1 mat orange
+sign "ESCALERA: W / S" pos -17 4.3 -2.4
+wedge dark_metal pos -17 1.6 -20.5 size 6.0 3.2 7.0 rot 0 180 0
+sign "ZINGUS: SLIDE BAJANDO + SHIFT" pos -17 4.4 -18
+
+# --- Contenedores y coberturas ---
+box blue pos 25 1.3 20 size 6.0 2.6 2.5
+box red pos -25 1.3 24 size 6.0 2.6 2.5
+box green pos 26 1.3 -22 size 2.5 2.6 7.0
+box blue pos -26 1.3 -28 size 7.0 2.6 2.5
+box concrete pos 9 0.55 -24 size 4.5 1.1 0.6
+box concrete pos -9 0.55 -24 size 4.5 1.1 0.6
+box crate pos 0 0.45 -30 size 3.0 0.9 3.0
+
+# --- Waypoints para los bots ---
+waypoint pos 0 0.1 27
+waypoint pos -8 0.1 20
+waypoint pos 8 0.1 20
+waypoint pos 0 0.1 15
+waypoint pos -10 0.1 9
+waypoint pos 10 0.1 9
+waypoint pos 0 0.1 2.5
+waypoint pos -8 0.1 -5
+waypoint pos 8 0.1 -5
+waypoint pos 17 2.95 -8
+waypoint pos -17 3.35 -10
+waypoint pos 0 0.1 -10
+waypoint pos -8 0.1 -17
+waypoint pos 8 0.1 -17
+waypoint pos 0 0.1 -21
+waypoint pos -12 0.1 -27
+waypoint pos 12 0.1 -27
+waypoint pos 0 0.1 -30
+waypoint pos 24 0.1 8
+waypoint pos -24 0.1 4
+waypoint pos 24 0.1 -14
+waypoint pos -24 0.1 -26
+
+# --- Nuevos sistemas: luces, particulas, sonido, rompibles, zonas, triggers ---
+color gift_red 0.75 0.12 0.18 rough 0.6
+color gift_green 0.12 0.55 0.25 rough 0.6
+color poster 0.95 0.55 0.10 rough 0.8 glow 0.35
+light pos 0 6 0 color 1.0 0.82 0.55 intensity 1.6 range 22 name luz_centro
+light pos -18 4 18 color 0.35 0.65 1.0 intensity 1.1 range 15
+light pos 18 4 -18 color 1.0 0.45 0.25 intensity 1.1 range 15
+particle pos 0 14 0 type snow count 260 lifetime 7 area 70 2 80 size 0.09
+sound pos 0 3 28 file assets/sounds/wind.wav loop 1 volume -20 range 45
+breakable gift_red pos 3 0.55 8 size 1.1 1.1 1.1 health 35 color 1.0 0.3 0.45
+breakable gift_green pos -3 0.55 8 size 1.1 1.1 1.1 health 35 color 0.35 1.0 0.55
+breakable gift_red pos 6 0.55 -12 size 1.1 1.1 1.1 health 35 color 1.0 0.8 0.3
+decal poster pos 0 1.6 12.45 size 4 0.6 2.2 rot 90 0 0
+zone snow pos -14 0.35 0 size 10 0.7 14 slow 0.55
+zone water pos 14 0.3 0 size 10 0.6 14 slow 0.62
+trigger pos 0 1.5 20 size 8 3 4 on_enter "message:Zona de entrenamiento: rompe los regalos" once 1
+trigger pos 0 1.5 0 size 6 3 6 on_enter "heal:35"
+trigger pos 0 1.5 -20 size 8 3 4 on_enter "ammo"
+
+# Ejemplos 1.2: esfera, cono, clip y bulletclip en los spawns
+sphere marble pos 0 6.5 0 radius 1.2 nocollide
+cone roof_tiles pos -22 5.5 -22 radius 3.2 height 3
+clip pos 0 8 -42 size 90 16 1
+clip pos 0 8 42 size 90 16 1
+bulletclip pos 0 2.2 26 size 16 4.4 0.5
+bulletclip pos 0 2.2 -29 size 16 4.4 0.5

@@ -1,0 +1,143 @@
+# Ciudad: cruce de calles con edificios, tejados con cunas y escaleras.
+# Demuestra uvface (carretera girada, ventanas por cara), wedge y stairs.
+map "Ciudad"
+meta author "PF Team"
+meta description "Cruce de calles nevado de noche, con farolas que parpadean."
+meta players 4-14
+meta modes "TDM"
+sky top 0.02 0.04 0.10 horizon 0.20 0.25 0.40 ground 0.03 0.04 0.06
+fog color 0.08 0.10 0.16 density 0.012
+sun rot -38 42 0 color 0.65 0.75 1.0 intensity 0.35
+ambient color 0.35 0.45 0.65 energy 0.35
+music assets/sounds/noche.wav volume -19
+include "materials/comunes.txt"
+spawn team A pos -4.5 0.1 33 yaw 0
+spawn team A pos -1.5 0.1 34 yaw 0
+spawn team A pos 1.5 0.1 34 yaw 0
+spawn team A pos 4.5 0.1 33 yaw 0
+spawn team B pos -4.5 0.1 -33 yaw 180
+spawn team B pos -1.5 0.1 -34 yaw 180
+spawn team B pos 1.5 0.1 -34 yaw 180
+spawn team B pos 4.5 0.1 -33 yaw 180
+
+texture concrete assets/textures/concrete.png uv 24 rough 0.94
+texture road assets/textures/road.png uv 1 rough 0.9
+texture windows assets/textures/windows.png uv 1 rough 0.8
+texture wall assets/textures/wall_panel.png uv 6 rough 0.72 metal 0.22
+texture crate assets/textures/crate.png uv 1 rough 0.88
+texture blue assets/textures/container_blue.png uv 1 rough 0.62 metal 0.28
+texture red assets/textures/container_red.png uv 1 rough 0.62 metal 0.28
+texture green assets/textures/container_green.png uv 1 rough 0.62 metal 0.28
+color dark_metal 0.10 0.12 0.14 rough 0.48 metal 0.65
+color roof 0.32 0.20 0.16 rough 0.9
+color cyan 0.05 0.85 1.0 rough 0.25 glow 2.6
+color orange 1.0 0.42 0.06 rough 0.25 glow 2.4
+color white 0.88 0.90 0.92 rough 0.7
+
+# Suelo, perimetro y calles en cruz
+box concrete pos 0 -0.25 0 size 80 0.5 80
+box wall pos 0 2.5 -38.5 size 78 5.0 1.0
+box wall pos 0 2.5 38.5 size 78 5.0 1.0
+box wall pos -38.5 2.5 0 size 1.0 5.0 78
+box wall pos 38.5 2.5 0 size 1.0 5.0 78
+# Calle vertical: la linea amarilla corre a lo largo (uvface top 1 9)
+box road pos 0 0.03 0 size 12 0.06 76 nocollide uvface top 1 9 0
+# Calle horizontal: misma textura girada 90 grados
+box road pos 0 0.045 0 size 76 0.06 12 nocollide uvface top 1 9 90
+
+# Edificios: ventanas en las caras laterales, hormigon en el tejado
+box windows pos -21 4.5 -21 size 24 9.0 24 uvface ends 4 1.5 uvface side 4 1.5 uvface top 8 8
+box concrete pos -21 9.15 -21 size 24.6 0.3 24.6
+box windows pos 21 3.5 -21 size 24 7.0 24 uvface ends 4 1.17 uvface side 4 1.17 uvface top 8 8
+box concrete pos 21 7.15 -21 size 24.6 0.3 24.6
+box windows pos -21 4.0 21 size 24 8.0 24 uvface ends 4 1.33 uvface side 4 1.33 uvface top 8 8
+box concrete pos -21 8.15 21 size 24.6 0.3 24.6
+box windows pos 21 3.0 20 size 24 6.0 22 uvface ends 4 1.0 uvface side 4 1.0 uvface top 8 8
+# Tejado a dos aguas con dos cunas enfrentadas
+wedge roof pos 21 7.2 14.5 size 24 2.4 11 rot 0 180 0 uvface slope 8 3
+wedge roof pos 21 7.2 25.5 size 24 2.4 11 uvface slope 8 3
+sign "CIUDAD" pos 0 5.5 0
+
+# Accesos a tejados: escalera de peldaños, cuna-rampa y escalera de mano
+stairs concrete pos -7.4 4.5 -21 size 3.0 9.0 18 steps 18
+box concrete pos -10.2 9.05 -29.5 size 3.0 0.25 3.0
+sign "ESCALERA" pos -7.4 2.6 -11.5
+wedge dark_metal pos 2 3.5 -21 size 4.0 7.0 14 rot 0 -90 0
+sign "RAMPA TEJADO" pos -3 2.6 -17.5
+ladder pos -8.8 0 21 top 8.3 normal 1 0 0 mat orange
+stairs concrete pos 21 3.0 34 size 4.0 6.0 6 steps 12
+
+# Fuente central y coberturas de las calles
+cylinder concrete pos 0 0.45 0 radius 2.6 height 0.9 sides 14
+cylinder cyan pos 0 0.95 0 radius 2.2 height 0.12 sides 14 nocollide
+box blue pos -3 1.3 18 size 6.0 2.6 2.5
+box red pos 3.5 1.3 -18 size 6.0 2.6 2.5
+box green pos 18 1.3 3 size 2.5 2.6 6.0
+box blue pos -18 1.3 -3.5 size 2.5 2.6 6.0
+wedge dark_metal pos -3 0.65 21.6 size 3.0 1.3 2.2
+wedge dark_metal pos 3.5 0.65 -21.6 size 3.0 1.3 2.2 rot 0 180 0
+box crate pos 4.6 0.6 9 size 1.8 1.2 1.8
+box crate pos 4.6 1.8 9 size 1.4 1.2 1.4
+box crate pos -4.6 0.6 -9 size 1.8 1.2 1.8
+box crate pos 9 0.6 -4.6 size 1.8 1.2 1.8
+box crate pos -9 0.6 4.6 size 1.8 1.2 1.8
+box concrete pos 0 0.55 26 size 5.0 1.1 0.6
+box orange pos 0 1.14 26 size 5.1 0.08 0.7 nocollide
+box concrete pos 0 0.55 -26 size 5.0 1.1 0.6
+box orange pos 0 1.14 -26 size 5.1 0.08 0.7 nocollide
+box concrete pos 26 0.55 0 size 0.6 1.1 5.0
+box concrete pos -26 0.55 0 size 0.6 1.1 5.0
+box crate pos 30 0.7 12 size 2.0 1.4 2.0
+box crate pos -30 0.7 -12 size 2.0 1.4 2.0
+box red pos 33 1.3 -16 size 2.5 2.6 7.0
+box green pos -33 1.3 16 size 2.5 2.6 7.0
+
+# Waypoints para los bots: calles y cruce
+waypoint pos 0 0.1 30
+waypoint pos -3 0.1 22
+waypoint pos 3 0.1 14
+waypoint pos 0 0.1 7
+waypoint pos 7 0.1 0
+waypoint pos -7 0.1 0
+waypoint pos 0 0.1 -7
+waypoint pos -3 0.1 -14
+waypoint pos 3 0.1 -22
+waypoint pos 0 0.1 -30
+waypoint pos 14 0.1 0
+waypoint pos -14 0.1 0
+waypoint pos 24 0.1 3
+waypoint pos -24 0.1 -3
+waypoint pos 33 0.1 0
+waypoint pos -33 0.1 0
+waypoint pos 4 0.1 24
+waypoint pos -4 0.1 -24
+waypoint pos 24 0.1 -4
+waypoint pos -24 0.1 4
+
+# --- Nuevos sistemas ---
+color gift_red 0.75 0.12 0.18 rough 0.6
+color gift_blue 0.15 0.35 0.85 rough 0.6
+color poster 0.95 0.55 0.10 rough 0.8 glow 0.35
+light pos 0 7 0 color 1.0 0.85 0.6 intensity 1.8 range 26 flicker 0.35 name farola_centro
+light pos -16 5 16 color 1.0 0.65 0.35 intensity 1.2 range 16
+light pos 16 5 -16 color 0.55 0.75 1.0 intensity 1.2 range 16
+particle pos 0 16 0 type snow count 320 lifetime 8 area 80 2 80 size 0.09
+particle pos 12 13 -12 type smoke count 60 lifetime 5 size 0.55
+sound pos 0 3 30 file assets/sounds/jingle.wav loop 1 volume -18 range 34
+sound pos -20 4 -20 file assets/sounds/wind.wav loop 1 volume -21 range 45
+breakable gift_red pos 5 0.55 10 size 1.1 1.1 1.1 health 35 color 1.0 0.35 0.5
+breakable gift_blue pos -5 0.55 -10 size 1.1 1.1 1.1 health 35 color 0.4 0.7 1.0
+decal poster pos 0 2.2 14.45 size 5 0.6 2.6 rot 90 0 0
+zone snow pos 18 0.35 18 size 12 0.7 12 slow 0.55
+zone water pos -18 0.3 -18 size 12 0.6 12 slow 0.62
+trigger pos 0 1.5 24 size 10 3 5 on_enter "message:Ciudad nevada: cuidado con la nieve, ralentiza" once 1
+trigger pos 0 1.5 0 size 7 3 7 on_enter "light:farola_centro:toggle"
+
+# Ejemplos 1.2: cristal con alpha, cono de tejado, luna y clips
+box cristal pos 8 1.6 8 size 4 3.2 0.15 nocollide
+cone roof_tiles pos 20 10.5 20 radius 4.5 height 3.5
+sphere snow_white pos -35 26 -35 radius 2.4 nocollide
+clip pos 0 10 -44 size 95 20 1
+clip pos 0 10 44 size 95 20 1
+bulletclip pos 0 2.2 29 size 16 4.4 0.5
+bulletclip pos 0 2.2 -29 size 16 4.4 0.5

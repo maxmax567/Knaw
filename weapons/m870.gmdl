@@ -1,0 +1,57 @@
+# M870: escopeta de corredera, 8 perdigones por tiro.
+weapon "M870"
+stat damage 11
+stat headshot_mult 1.4
+stat rpm 70
+stat mag 6
+stat reserve 36
+stat reload 2.8
+stat auto 0
+stat pellets 8
+stat spread_hip 0.045
+stat spread_ads 0.020
+stat recoil 0.030
+stat kick 0.070
+stat ads_fov 58
+stat ads_speed 0.92
+muzzle pos 0 0.045 -0.58
+pose hip pos 0.28 -0.26 -0.64 rot 0 0 0
+pose ads pos 0 -0.145 -0.64 rot 0 0 0
+sound assets/sounds/shoot_shotgun.wav pitch 1.0
+stat damage_min 3
+stat falloff_start 9
+stat falloff_end 32
+stat bullet_velocity 340
+stat bullet_gravity 4.0
+sight pos 0 0.145 -0.35
+eject pos 0.045 0.05 0.06 rot 0 0 -60
+slot optic pos 0 0.09 0.02
+slot grip pos 0 -0.03 -0.30
+slot barrel pos 0 0.045 -0.58
+slot mag pos 0 -0.08 0.05
+anim reload dip 0.11 tilt 0.7
+anim draw dip 0.26 time 0.5
+anim shoot roll 0.05
+
+material gunmetal color 0.12 0.13 0.15 rough 0.5 metal 0.6
+material wood color 0.38 0.24 0.13 rough 0.85
+material wood_dark color 0.28 0.17 0.09 rough 0.9
+material steel color 0.32 0.34 0.37 rough 0.45 metal 0.7
+material sleeve color 0.26 0.20 0.14 rough 0.95
+material glove color 0.09 0.085 0.07 rough 0.95
+
+part box gunmetal pos 0 0.02 0.08 size 0.06 0.095 0.30
+part cyl gunmetal pos 0 0.045 -0.28 radius 0.021 height 0.52 rot 90 0 0 sides 8
+part cyl steel pos 0 0.005 -0.26 radius 0.017 height 0.46 rot 90 0 0 sides 8
+part box wood pos 0 -0.015 -0.24 size 0.065 0.07 0.20
+part box wood_dark pos 0 -0.015 -0.30 size 0.07 0.075 0.035
+part box wood_dark pos 0 -0.015 -0.18 size 0.07 0.075 0.035
+part box gunmetal pos 0 0.075 -0.52 size 0.01 0.03 0.015
+part box wood pos 0 0.0 0.33 size 0.055 0.085 0.26 rot -6 0 0
+part box wood_dark pos 0 -0.02 0.47 size 0.06 0.14 0.035 rot 8 0 0
+part box wood pos 0 -0.07 0.16 size 0.045 0.11 0.06 rot -24 0 0
+part box gunmetal pos 0 -0.045 0.07 size 0.014 0.012 0.08
+part box glove pos 0 -0.085 0.18 size 0.075 0.08 0.10 rot 12 0 0
+part box sleeve pos 0.05 -0.20 0.36 size 0.11 0.11 0.38 rot 24 10 0
+part box glove pos -0.01 -0.05 -0.24 size 0.075 0.08 0.10 rot 12 0 0
+part box sleeve pos -0.14 -0.19 -0.04 size 0.10 0.10 0.40 rot 16 -24 0

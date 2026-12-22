@@ -1,0 +1,21 @@
+# Materiales comunes: include "materials/comunes.txt" en cualquier .map
+# y ya tienes todas las texturas y colores de siempre. Si el mapa
+# redefine un material despues del include, gana el del mapa.
+texture concrete assets/textures/concrete.png uv 5 rough 0.94
+texture floor assets/textures/metal_floor.png uv 18 rough 0.58 metal 0.35
+texture wall assets/textures/wall_panel.png uv 5 rough 0.72 metal 0.22
+texture road assets/textures/road.png uv 1 rough 0.9
+texture windows assets/textures/windows.png uv 1 rough 0.8
+texture crate assets/textures/crate.png uv 1 rough 0.85
+texture container_red assets/textures/container_red.png uv 1 rough 0.65 metal 0.3
+texture container_blue assets/textures/container_blue.png uv 1 rough 0.65 metal 0.3
+texture container_green assets/textures/container_green.png uv 1 rough 0.65 metal 0.3
+color cristal 0.60 0.85 1.00 alpha 0.32 rough 0.08 metal 0.1
+color marble 0.85 0.83 0.80 rough 0.35
+color roof_tiles 0.55 0.22 0.14 rough 0.9
+color gift_red 0.75 0.12 0.18 rough 0.6
+color gift_green 0.12 0.55 0.25 rough 0.6
+color gift_blue 0.15 0.35 0.85 rough 0.6
+color poster 0.95 0.55 0.10 rough 0.8 glow 0.35
+color snow_white 0.92 0.95 1.00 rough 0.95
+color lava 1.00 0.35 0.05 rough 0.4 glow 1.6

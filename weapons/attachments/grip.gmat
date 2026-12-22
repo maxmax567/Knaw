@@ -1,0 +1,8 @@
+# Agarre vertical: menos retroceso y dispersion de cadera.
+attachment "Agarre vertical" grip
+stat recoil_mult 0.78
+stat spread_hip_mult 0.82
+stat ads_speed_mult 0.96
+material polymer color 0.09 0.09 0.10 rough 0.9
+part wedge polymer pos 0 -0.045 0 size 0.034 0.09 0.045 rot 180 0 0
+part box polymer pos 0 0.002 0 size 0.04 0.016 0.06
