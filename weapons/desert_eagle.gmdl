@@ -1,0 +1,155 @@
+# Desert Eagle - modelo detallado low poly, sin texturas
+# -z hacia el canon, y arriba, x derecha. Medidas en metros.
+
+weapon "Desert Eagle"
+stat damage 53
+stat headshot_mult 1.8
+stat rpm 350
+stat mag 7
+stat reserve 42
+stat reload 1.9
+stat auto 0
+stat pellets 1
+stat spread_hip 0.02
+stat spread_ads 0.003
+stat recoil 0.028
+stat kick 0.055
+stat ads_fov 60
+stat ads_speed 1.25
+stat damage_min 28
+stat falloff_start 25
+stat falloff_end 80
+stat bullet_velocity 470
+stat bullet_gravity 2.6
+sound assets/sounds/shoot_rifle.wav pitch 1.45
+muzzle pos 0 0.055 -0.205
+sight pos 0 0.1 -0.165
+eject pos 0.035 0.065 0.03 rot 0 0 -60
+pose hip pos 0.22 -0.2 -0.46 rot 0 0 0
+pose ads pos 0 -0.1 -0.44 rot 0 0 0
+slot optic pos 0 0.09 -0.03
+slot barrel pos 0 0.055 -0.205
+slot mag pos 0 -0.2 0.075
+anim reload dip 0.07 tilt 0.5
+anim draw dip 0.16 time 0.3
+anim shoot roll 0.03
+
+material chrome color 0.72 0.74 0.76 rough 0.32 metal 0.85
+material chrome_dark color 0.48 0.5 0.53 rough 0.42 metal 0.8
+material black color 0.07 0.07 0.08 rough 0.85
+material dark color 0.03 0.03 0.035 rough 0.9
+material steel color 0.38 0.4 0.43 rough 0.4 metal 0.8
+material marking color 0.18 0.18 0.2 rough 0.6
+material glove color 0.15 0.13 0.11 rough 0.95
+material glove_dark color 0.08 0.07 0.06 rough 0.95
+material sleeve color 0.2 0.2 0.22 rough 0.95
+material sleeve_dark color 0.12 0.12 0.14 rough 0.95
+
+# Corredera cromada maciza
+part box chrome pos 0 0.05 -0.05 size 0.046 0.06 0.27
+part box chrome_dark pos 0 0.085 -0.06 size 0.02 0.012 0.24
+part wedge chrome pos 0 0.042 -0.19 size 0.044 0.05 0.045
+part box steel pos 0 0.075 -0.135 size 0.03 0.02 0.11
+part cyl chrome_dark pos 0 0.055 -0.205 radius 0.017 height 0.01 rot 90 0 0 sides 12
+part cyl dark pos 0 0.055 -0.212 radius 0.009 height 0.006 rot 90 0 0 sides 10
+part box dark pos 0.024 0.06 0.015 size 0.003 0.028 0.07
+part box marking pos -0.024 0.055 -0.15 size 0.003 0.014 0.007
+part box marking pos -0.024 0.055 -0.135 size 0.003 0.0084 0.007
+part box marking pos -0.024 0.055 -0.12 size 0.003 0.014 0.007
+part box marking pos -0.024 0.055 -0.105 size 0.003 0.0084 0.007
+part box marking pos -0.024 0.055 -0.09 size 0.003 0.014 0.007
+part box marking pos -0.024 0.055 -0.075 size 0.003 0.0084 0.007
+part box marking pos -0.024 0.055 -0.06 size 0.003 0.014 0.007
+part box marking pos -0.024 0.055 -0.045 size 0.003 0.0084 0.007
+part box marking pos -0.024 0.055 -0.03 size 0.003 0.014 0.007
+# Estrias delanteras y traseras de la corredera
+part box chrome_dark pos -0.024 0.048 0.025 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.165 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 0.036 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.154 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 0.047 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.143 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 0.058 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.132 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 0.069 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.121 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 0.08 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos -0.024 0.048 -0.11 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.025 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.165 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.036 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.154 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.047 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.143 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.058 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.132 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.069 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.121 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 0.08 size 0.003 0.042 0.006 rot 14 0 0
+part box chrome_dark pos 0.024 0.048 -0.11 size 0.003 0.042 0.006 rot 14 0 0
+# Seguros ambidiestros, reten y pasadores
+part cyl black pos -0.026 0.068 0.055 radius 0.011 height 0.008 rot 0 0 90 sides 10
+part box black pos -0.03 0.062 0.035 size 0.007 0.012 0.04
+part cyl black pos 0.026 0.068 0.055 radius 0.011 height 0.008 rot 0 0 90 sides 10
+part box black pos 0.03 0.062 0.035 size 0.007 0.012 0.04
+part box black pos -0.026 0.012 0.01 size 0.006 0.014 0.055
+part box black pos -0.026 0.008 -0.07 size 0.006 0.016 0.035
+part cyl steel pos -0.023 0.005 0.05 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos -0.023 0.005 -0.03 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos 0.023 0.005 0.05 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos 0.023 0.005 -0.03 radius 0.006 height 0.006 rot 0 0 90 sides 8
+# Armazon, rail inferior y gatillo
+part box chrome_dark pos 0 0.005 -0.04 size 0.042 0.04 0.24
+part box black pos 0 -0.02 -0.155 size 0.04 0.011 0.01
+part box black pos 0 -0.02 -0.131 size 0.04 0.011 0.01
+part box black pos 0 -0.02 -0.107 size 0.04 0.011 0.01
+part box black pos 0 -0.02 -0.083 size 0.04 0.011 0.01
+part box black pos 0 -0.02 -0.059 size 0.04 0.011 0.01
+part box chrome_dark pos 0 -0.055 0 size 0.014 0.011 0.11
+part box chrome_dark pos 0 -0.03 -0.047 size 0.014 0.055 0.011 rot 18 0 0
+part box dark pos 0 -0.027 0.012 size 0.01 0.048 0.013 rot -16 0 0
+# Miras de hierro
+part box black pos 0 0.092 -0.165 size 0.006 0.02 0.008
+part box black pos -0.014 0.092 0.065 size 0.009 0.022 0.014
+part box black pos 0.014 0.092 0.065 size 0.009 0.022 0.014
+part box black pos 0 0.082 0.065 size 0.04 0.01 0.016
+# Martillo y cola de castor
+part box black pos 0 0.048 0.105 size 0.018 0.04 0.02 rot 32 0 0
+part box chrome_dark pos 0 0.012 0.098 size 0.04 0.022 0.04 rot 10 0 0
+# Empuñadura con cachas texturizadas
+part box chrome_dark pos 0 -0.11 0.055 size 0.044 0.16 0.065 rot -14 0 0
+part box black pos -0.024 -0.11 0.055 size 0.005 0.13 0.055 rot -14 0 0
+part box dark pos -0.027 -0.065 0.045 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos -0.027 -0.089 0.051 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos -0.027 -0.113 0.057 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos -0.027 -0.137 0.063 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos -0.027 -0.161 0.069 size 0.003 0.007 0.048 rot -14 0 0
+part cyl steel pos -0.028 -0.12 0.06 radius 0.007 height 0.005 rot 0 0 90 sides 8
+part box black pos 0.024 -0.11 0.055 size 0.005 0.13 0.055 rot -14 0 0
+part box dark pos 0.027 -0.065 0.045 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos 0.027 -0.089 0.051 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos 0.027 -0.113 0.057 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos 0.027 -0.137 0.063 size 0.003 0.007 0.048 rot -14 0 0
+part box dark pos 0.027 -0.161 0.069 size 0.003 0.007 0.048 rot -14 0 0
+part cyl steel pos 0.028 -0.12 0.06 radius 0.007 height 0.005 rot 0 0 90 sides 8
+part box black pos 0 -0.198 0.078 size 0.048 0.02 0.072 rot -14 0 0
+# Brazo derecho: guante, dedos, puno y manga
+part box glove pos 0 -0.11 0.055 size 0.058 0.1 0.075 rot -18 0 0
+part box glove_dark pos 0 -0.08 0.015 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.104 0.02 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.128 0.025 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.152 0.03 size 0.062 0.019 0.028 rot -18 0 0
+part box glove pos -0.036 -0.098 0.037 size 0.02 0.07 0.026 rot -10 0 24
+part box sleeve_dark pos 0.05 -0.19 0.115 size 0.088 0.088 0.095 rot 20 20 0
+part box sleeve pos 0.16 -0.28 0.295 size 0.105 0.105 0.42 rot 24 26 0
+part box sleeve_dark pos 0.19 -0.24 0.355 size 0.11 0.03 0.16 rot 24 26 0
+# Brazo izquierdo
+part box glove pos -0.042 -0.155 0.06 size 0.06 0.095 0.07 rot -14 0 0
+part box glove_dark pos -0.03 -0.123 0.018 size 0.068 0.019 0.026 rot -14 0 0
+part box glove_dark pos -0.03 -0.147 0.022 size 0.068 0.019 0.026 rot -14 0 0
+part box glove_dark pos -0.03 -0.171 0.026 size 0.068 0.019 0.026 rot -14 0 0
+part box glove_dark pos -0.03 -0.195 0.03 size 0.068 0.019 0.026 rot -14 0 0
+part box glove pos -0.062 -0.11 0.05 size 0.055 0.02 0.03 rot 0 0 18
+part box sleeve_dark pos -0.097 -0.23 0.135 size 0.088 0.088 0.095 rot 20 -20 0
+part box sleeve pos -0.212 -0.335 0.32 size 0.105 0.105 0.48 rot 24 -24 0
+part box sleeve_dark pos -0.242 -0.295 0.38 size 0.11 0.03 0.18 rot 24 -24 0

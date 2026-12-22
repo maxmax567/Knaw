@@ -1,0 +1,187 @@
+# AWP - modelo detallado low poly, sin texturas
+# -z hacia el canon, y arriba, x derecha. Medidas en metros.
+
+weapon "AWP"
+stat damage 110
+stat headshot_mult 1.5
+stat rpm 42
+stat mag 5
+stat reserve 25
+stat reload 3.4
+stat auto 0
+stat pellets 1
+stat spread_hip 0.09
+stat spread_ads 0.0005
+stat recoil 0.045
+stat kick 0.09
+stat ads_fov 28
+stat ads_speed 0.75
+stat damage_min 85
+stat falloff_start 60
+stat falloff_end 180
+stat bullet_velocity 920
+stat bullet_gravity 1.8
+sound assets/sounds/shoot_rifle.wav pitch 0.68
+muzzle pos 0 0.045 -0.8
+sight pos 0 0.14 -0.03
+eject pos 0.04 0.055 0.06 rot 0 0 -50
+pose hip pos 0.26 -0.25 -0.7 rot 0 0 0
+pose ads pos 0 -0.14 -0.64 rot 0 0 0
+slot barrel pos 0 0.045 -0.8
+slot mag pos 0 -0.12 0
+anim reload dip 0.12 tilt 0.8
+anim draw dip 0.28 time 0.55
+anim shoot roll 0.035
+
+material stock color 0.22 0.3 0.18 rough 0.9
+material stock_dark color 0.15 0.21 0.12 rough 0.95
+material gunmetal color 0.13 0.14 0.16 rough 0.5 metal 0.6
+material black color 0.06 0.06 0.07 rough 0.85
+material dark color 0.03 0.03 0.035 rough 0.9
+material steel color 0.45 0.48 0.5 rough 0.38 metal 0.8
+material lens color 0.1 0.35 0.75 rough 0.25 metal 0.2 glow 0.8
+material lens_rear color 0.08 0.18 0.35 rough 0.3 metal 0.2 glow 0.4
+material marking color 0.85 0.85 0.82 rough 0.7
+material glove color 0.14 0.14 0.12 rough 0.95
+material glove_dark color 0.08 0.08 0.07 rough 0.95
+material sleeve color 0.24 0.28 0.16 rough 0.95
+material sleeve_dark color 0.16 0.19 0.11 rough 0.95
+
+# Culata y guardamanos verde
+part box stock pos 0 -0.005 -0.27 size 0.062 0.075 0.44
+part box stock pos 0 0 -0.505 size 0.052 0.06 0.07
+part box stock pos 0 0 0.32 size 0.055 0.11 0.26
+part box stock_dark pos 0 0.075 0.33 size 0.06 0.045 0.22
+part box black pos 0 -0.01 0.46 size 0.058 0.17 0.03 rot -5 0 0
+part box stock_dark pos 0 -0.01 0.415 size 0.06 0.15 0.006
+part box stock_dark pos 0 -0.01 0.416 size 0.06 0.13 0.006
+part box stock_dark pos 0 -0.01 0.417 size 0.06 0.11 0.006
+part box stock_dark pos 0 -0.01 0.418 size 0.06 0.09 0.006
+part box stock_dark pos -0.032 -0.01 -0.42 size 0.004 0.012 0.03
+part box stock_dark pos -0.032 -0.01 -0.37 size 0.004 0.012 0.03
+part box stock_dark pos -0.032 -0.01 -0.32 size 0.004 0.012 0.03
+part box stock_dark pos -0.032 -0.01 -0.27 size 0.004 0.012 0.03
+part box stock_dark pos -0.032 -0.01 -0.22 size 0.004 0.012 0.03
+part box stock_dark pos 0.032 -0.01 -0.42 size 0.004 0.012 0.03
+part box stock_dark pos 0.032 -0.01 -0.37 size 0.004 0.012 0.03
+part box stock_dark pos 0.032 -0.01 -0.32 size 0.004 0.012 0.03
+part box stock_dark pos 0.032 -0.01 -0.27 size 0.004 0.012 0.03
+part box stock_dark pos 0.032 -0.01 -0.22 size 0.004 0.012 0.03
+part box stock_dark pos -0.029 0.01 0.26 size 0.004 0.014 0.035
+part box stock_dark pos -0.029 0.01 0.32 size 0.004 0.014 0.035
+part box stock_dark pos -0.029 0.01 0.38 size 0.004 0.014 0.035
+part box stock_dark pos 0.029 0.01 0.26 size 0.004 0.014 0.035
+part box stock_dark pos 0.029 0.01 0.32 size 0.004 0.014 0.035
+part box stock_dark pos 0.029 0.01 0.38 size 0.004 0.014 0.035
+part cyl steel pos -0.032 -0.025 -0.12 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos -0.032 -0.025 0.14 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos 0.032 -0.025 -0.12 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part cyl steel pos 0.032 -0.025 0.14 radius 0.006 height 0.006 rot 0 0 90 sides 8
+part sphere steel pos 0 -0.05 -0.44 radius 0.008
+part sphere steel pos 0 -0.07 0.36 radius 0.008
+# Receptor, cerrojo y ventana
+part box gunmetal pos 0 0.04 0.04 size 0.055 0.07 0.3
+part box dark pos 0.029 0.05 0.02 size 0.004 0.032 0.11
+part cyl steel pos 0.055 0.032 0.125 radius 0.008 height 0.075 rot 25 0 65 sides 8
+part sphere black pos 0.092 0.002 0.155 radius 0.017
+part box black pos 0 0.04 0.2 size 0.045 0.05 0.03
+part box marking pos -0.029 0.05 -0.06 size 0.003 0.012 0.007
+part box marking pos -0.029 0.05 -0.044 size 0.003 0.0072 0.007
+part box marking pos -0.029 0.05 -0.028 size 0.003 0.012 0.007
+part box marking pos -0.029 0.05 -0.012 size 0.003 0.0072 0.007
+part box marking pos -0.029 0.05 0.004 size 0.003 0.012 0.007
+part box black pos 0 0.082 0 size 0.034 0.01 0.32
+part box black pos 0 0.091 -0.16 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.1387 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.1173 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.096 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.0747 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.0533 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.032 size 0.042 0.011 0.009
+part box black pos 0 0.091 -0.0107 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.0107 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.032 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.0533 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.0747 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.096 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.1173 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.1387 size 0.042 0.011 0.009
+part box black pos 0 0.091 0.16 size 0.042 0.011 0.009
+# Canon pesado y freno de boca grande
+part cyl gunmetal pos 0 0.045 -0.48 radius 0.017 height 0.48 rot 90 0 0 sides 12
+part cyl black pos 0 0.045 -0.3 radius 0.019 height 0.012 rot 90 0 0 sides 12
+part cyl black pos 0 0.045 -0.45 radius 0.019 height 0.012 rot 90 0 0 sides 12
+part cyl black pos 0 0.045 -0.6 radius 0.019 height 0.012 rot 90 0 0 sides 12
+part cyl gunmetal pos 0 0.045 -0.755 radius 0.027 height 0.09 rot 90 0 0 sides 12
+part box dark pos 0 0.045 -0.78 size 0.058 0.024 0.01
+part box dark pos 0 0.045 -0.755 size 0.058 0.024 0.01
+part box dark pos 0 0.045 -0.73 size 0.058 0.024 0.01
+part cyl dark pos 0 0.045 -0.802 radius 0.011 height 0.006 rot 90 0 0 sides 8
+# Visor integrado: tubo, campanas, lentes, torretas y monturas
+part box black pos 0 0.105 -0.1 size 0.04 0.035 0.035
+part cyl black pos 0 0.14 -0.1 radius 0.033 height 0.028 rot 90 0 0 sides 14
+part box black pos 0 0.105 0.06 size 0.04 0.035 0.035
+part cyl black pos 0 0.14 0.06 radius 0.033 height 0.028 rot 90 0 0 sides 14
+part cyl black pos 0 0.14 -0.03 radius 0.024 height 0.3 rot 90 0 0 sides 14
+part cyl black pos 0 0.14 -0.205 radius 0.037 height 0.075 rot 90 0 0 sides 14 top 0.024
+part cyl lens pos 0 0.14 -0.245 radius 0.031 height 0.006 rot 90 0 0 sides 14
+part cyl black pos 0 0.14 0.145 radius 0.024 height 0.06 rot 90 0 0 sides 14 top 0.033
+part cyl dark pos 0 0.14 0.18 radius 0.034 height 0.018 rot 90 0 0 sides 14
+part cyl lens_rear pos 0 0.14 0.19 radius 0.026 height 0.005 rot 90 0 0 sides 14
+part cyl black pos 0 0.175 -0.02 radius 0.021 height 0.035 sides 12
+part cyl dark pos 0 0.195 -0.02 radius 0.023 height 0.012 sides 12
+part cyl black pos 0.038 0.14 -0.02 radius 0.02 height 0.035 rot 0 0 90 sides 12
+part cyl black pos -0.038 0.14 -0.02 radius 0.018 height 0.03 rot 0 0 90 sides 12
+part box dark pos 0.023 0.195 -0.02 size 0.006 0.014 0.006
+part box dark pos 0.0115 0.195 -0.0001 size 0.006 0.014 0.006
+part box dark pos -0.0115 0.195 -0.0001 size 0.006 0.014 0.006
+part box dark pos -0.023 0.195 -0.02 size 0.006 0.014 0.006
+part box dark pos -0.0115 0.195 -0.0399 size 0.006 0.014 0.006
+part box dark pos 0.0115 0.195 -0.0399 size 0.006 0.014 0.006
+part box marking pos -0.025 0.155 -0.14 size 0.003 0.008 0.007
+part box marking pos -0.025 0.155 -0.126 size 0.003 0.0048 0.007
+part box marking pos -0.025 0.155 -0.112 size 0.003 0.008 0.007
+part box marking pos -0.025 0.155 -0.098 size 0.003 0.0048 0.007
+# Cargador, gatillo y empuñadura
+part box gunmetal pos 0 -0.07 0 size 0.045 0.09 0.075 rot 5 0 0
+part box black pos 0 -0.12 -0.005 size 0.05 0.018 0.082 rot 5 0 0
+part box dark pos -0.024 -0.07 -0.02 size 0.004 0.05 0.01
+part box dark pos -0.024 -0.07 0.015 size 0.004 0.05 0.01
+part box dark pos 0.024 -0.07 -0.02 size 0.004 0.05 0.01
+part box dark pos 0.024 -0.07 0.015 size 0.004 0.05 0.01
+part box black pos 0 -0.075 0.095 size 0.014 0.011 0.1
+part box black pos 0 -0.05 0.053 size 0.014 0.055 0.011 rot 18 0 0
+part box dark pos 0 -0.047 0.107 size 0.01 0.048 0.013 rot -16 0 0
+part box stock pos 0 -0.11 0.19 size 0.045 0.135 0.06 rot -22 0 0
+part box stock pos 0 -0.1815 0.214 size 0.05 0.016 0.068 rot -22 0 0
+part box stock_dark pos 0 -0.078 0.159 size 0.047 0.008 0.006 rot -22 0 0
+part box stock_dark pos 0 -0.112 0.171 size 0.047 0.008 0.006 rot -22 0 0
+part box stock_dark pos 0 -0.146 0.183 size 0.047 0.008 0.006 rot -22 0 0
+# Bipode plegado a los lados del guardamanos
+part box black pos 0 -0.045 -0.2 size 0.07 0.03 0.05
+part cyl gunmetal pos -0.043 -0.035 -0.37 radius 0.007 height 0.3 rot 90 0 0 sides 8
+part cyl black pos -0.043 -0.035 -0.47 radius 0.009 height 0.1 rot 90 0 0 sides 8
+part box black pos -0.043 -0.045 -0.53 size 0.025 0.012 0.045
+part cyl gunmetal pos 0.043 -0.035 -0.37 radius 0.007 height 0.3 rot 90 0 0 sides 8
+part cyl black pos 0.043 -0.035 -0.47 radius 0.009 height 0.1 rot 90 0 0 sides 8
+part box black pos 0.043 -0.045 -0.53 size 0.025 0.012 0.045
+# Brazo derecho: guante, dedos, puno y manga
+part box glove pos 0 -0.11 0.19 size 0.058 0.1 0.075 rot -18 0 0
+part box glove_dark pos 0 -0.08 0.15 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.104 0.155 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.128 0.16 size 0.062 0.019 0.028 rot -18 0 0
+part box glove_dark pos 0 -0.152 0.165 size 0.062 0.019 0.028 rot -18 0 0
+part box glove pos -0.036 -0.098 0.172 size 0.02 0.07 0.026 rot -10 0 24
+part box sleeve_dark pos 0.05 -0.19 0.25 size 0.088 0.088 0.095 rot 20 20 0
+part box sleeve pos 0.16 -0.28 0.43 size 0.105 0.105 0.42 rot 24 26 0
+part box sleeve_dark pos 0.19 -0.24 0.49 size 0.11 0.03 0.16 rot 24 26 0
+# Brazo izquierdo
+part box glove pos 0 -0.055 -0.32 size 0.075 0.05 0.13
+part box glove_dark pos -0.043 -0.035 -0.368 size 0.022 0.07 0.022
+part box glove_dark pos -0.043 -0.035 -0.336 size 0.022 0.07 0.022
+part box glove_dark pos -0.043 -0.035 -0.304 size 0.022 0.07 0.022
+part box glove_dark pos -0.043 -0.035 -0.272 size 0.022 0.07 0.022
+part box glove pos 0.042 -0.043 -0.285 size 0.02 0.065 0.026 rot 0 0 -22
+part box sleeve_dark pos -0.055 -0.13 -0.245 size 0.088 0.088 0.095 rot 20 -20 0
+part box sleeve pos -0.17 -0.235 -0.06 size 0.105 0.105 0.48 rot 24 -24 0
+part box sleeve_dark pos -0.2 -0.195 0 size 0.11 0.03 0.18 rot 24 -24 0
