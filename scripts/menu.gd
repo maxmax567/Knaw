@@ -96,10 +96,18 @@ func _ready() -> void:
     header_rule.custom_minimum_size = Vector2(0, 1)
     header_rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     vbox.add_child(header_rule)
+    var content_scroll := ScrollContainer.new()
+    content_scroll.name = "OptionsScroll"
+    content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    vbox.add_child(content_scroll)
     var columns := HBoxContainer.new()
     columns.add_theme_constant_override("separation", 18)
+    columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    vbox.add_child(columns)
+    content_scroll.add_child(columns)
 
     # Panel de mapa y personalizacion del arma.
     var map_card := make_card()
@@ -279,9 +287,6 @@ func _ready() -> void:
     game_mode_option.item_selected.connect(func(_index: int) -> void: click())
     opt_box.add_child(game_mode_option)
 
-    var spacer := Control.new()
-    spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    opt_box.add_child(spacer)
     play_button = Button.new()
     play_button.text = "INICIAR PARTIDA   →"
     play_button.custom_minimum_size = Vector2(0, 54)
@@ -298,7 +303,8 @@ func _ready() -> void:
     play_hover.bg_color = COL_ACCENT.lightened(0.18)
     play_button.add_theme_stylebox_override("hover", play_hover)
     play_button.add_theme_stylebox_override("pressed", play_hover)
-    opt_box.add_child(play_button)
+    play_button.tooltip_text = "Inicia la partida con el mapa y las opciones seleccionadas."
+    vbox.add_child(play_button)
     play_button.pressed.connect(_on_play)
     map_list.item_activated.connect(func(_index: int) -> void: _on_play())
     map_list.item_selected.connect(func(_index: int) -> void: click(); update_meta_label())

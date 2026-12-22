@@ -47,6 +47,7 @@ func _run() -> void:
     test_navigation_graph()
     await test_runtime_navmesh()
     test_menu_discovers_weapons()
+    await test_menu_layout_and_start()
     test_loadout_menu()
     test_map_diagnostics_and_includes()
     test_static_batching()
@@ -366,6 +367,69 @@ func test_menu_discovers_weapons() -> void:
         menu.update_meta_label()
         check(menu.bots_slider.editable, "los mapas normales permiten elegir bots")
     menu.free()
+
+func test_menu_layout_and_start() -> void:
+    var original_size: Vector2i = root.size
+    root.size = Vector2i(1920, 943)
+    var main: Node3D = MainScript.new()
+    root.add_child(main)
+    await process_frame
+    await process_frame
+    var menu: CanvasLayer = main.get("menu") as CanvasLayer
+    check(menu != null, "la pantalla principal construye el menú a 1920×943")
+    if menu == null:
+        main.queue_free()
+        root.size = original_size
+        await process_frame
+        return
+    var scroll := menu.find_child("OptionsScroll", true, false) as ScrollContainer
+    check(scroll != null, "las opciones quedan dentro de un contenedor desplazable")
+    if scroll != null:
+        check(scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "el menú evita desplazamiento horizontal")
+    var play_button: Button = menu.get("play_button") as Button
+    var visible_rect: Rect2 = menu.get_viewport().get_visible_rect()
+    var button_rect: Rect2 = play_button.get_global_rect()
+    check(button_rect.position.y >= visible_rect.position.y and button_rect.position.y + button_rect.size.y <= visible_rect.position.y + visible_rect.size.y, "el botón Iniciar partida permanece visible en 1920×943")
+    var input_scale := Vector2(float(root.size.x) / visible_rect.size.x, float(root.size.y) / visible_rect.size.y)
+    var input_position := button_rect.get_center() * input_scale
+
+    var profile_path := "user://knaw_ui_viewport_test_%d.json" % OS.get_process_id()
+    if FileAccess.file_exists(profile_path):
+        DirAccess.remove_absolute(profile_path)
+    main.profile_store = ProfileStoreScript.new(profile_path)
+    main.profile_store.load_profile()
+    menu.set("profile_store", main.profile_store)
+    menu.get("bots_slider").value = 0
+    var range_index := -1
+    for index in range(menu.get("map_list").item_count):
+        if str(menu.get("map_list").get_item_metadata(index)).ends_with("/range.map"):
+            range_index = index
+            break
+    check(range_index >= 0, "el menú ofrece el mapa Campo de tiro para una comprobación rápida")
+    if range_index >= 0:
+        menu.get("map_list").select(range_index)
+        menu.call("update_meta_label")
+    var emitted: Array = []
+    menu.start_game.connect(func(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array, loadout: Dictionary, game_mode: String) -> void:
+        emitted.append(map_path)
+    )
+    var mouse_down := InputEventMouseButton.new()
+    mouse_down.button_index = MOUSE_BUTTON_LEFT
+    mouse_down.pressed = true
+    mouse_down.position = input_position
+    mouse_down.global_position = input_position
+    root.push_input(mouse_down)
+    var mouse_up := mouse_down.duplicate() as InputEventMouseButton
+    mouse_up.pressed = false
+    root.push_input(mouse_up)
+    await process_frame
+    check(not emitted.is_empty(), "hacer clic en el botón visible emite la orden de inicio")
+    check(main.world_root != null and main.player != null and main.active_map_path == "res://maps/range.map", "la interfaz inicia la partida seleccionada")
+    main.queue_free()
+    await process_frame
+    root.size = original_size
+    if FileAccess.file_exists(profile_path):
+        DirAccess.remove_absolute(profile_path)
 
 func option_index_for_metadata(option: OptionButton, expected: String) -> int:
     for index in range(option.item_count):
