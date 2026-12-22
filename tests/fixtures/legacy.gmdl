@@ -1,0 +1,7 @@
+# Legacy sintaxis: mantener stat auto y sound ruta pitch.
+weapon "Legacy Fixture"
+material black color 0.05 0.05 0.05
+stat damage 23
+stat auto 0
+sound assets/sounds/shoot_rifle.wav pitch 1.15
+part box black pos 0 0 0 size 0.1 0.1 0.1

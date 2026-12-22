@@ -1,0 +1,10 @@
+map "F6 Reload Test"
+meta description "Fixture mínima para validar la recarga de contenido"
+spawn team A pos 0 0.1 0 yaw 0
+spawn team B pos 0 0.1 -5 yaw 180
+objective hill name TestObjective pos 2 0 2 team "" radius 3
+color test_floor 0.28 0.31 0.36 rough 0.8
+box test_floor pos 0 -0.5 0 size 12 1 12
+waypoint id f6_start pos 0 0 1
+waypoint id f6_end pos 0 0 -7
+navlink from f6_start to f6_end jump

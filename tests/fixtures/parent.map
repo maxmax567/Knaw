@@ -1,0 +1,3 @@
+map "Fixture Include"
+include "included.map"
+meta max_objects 1

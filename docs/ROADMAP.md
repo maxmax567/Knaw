@@ -1,172 +1,73 @@
 # Hoja de ruta — PF Movement Godot
 
-## Objetivo y reglas
+## Resumen ejecutivo
 
-Mejorar el prototipo sin romper los mapas, armas ni accesorios existentes. Toda función nueva debe ser opcional: un archivo antiguo debe seguir cargando y conservar su comportamiento si no declara las nuevas opciones.
+1. **Fiabilidad y ritmo de contenido — completado:** recarga manual, diagnósticos de errores y pruebas de compatibilidad para mapas y armas.
+2. **Manejo y ciclos de armas — implementado, con límites específicos:** ADS/equipamiento, dispersión progresiva, ráfagas, cerrojo/bomba y recarga por cartucho, manteniendo compatibles los archivos actuales.
+3. **Objetivos y navegación — parcial:** hay modos de objetivo, navegación de bots con navmesh y fallback por rutas/enlaces de salto; los límites del bake y la lógica avanzada se detallan abajo.
+4. **Integración y acabado — mayormente completado:** pruebas de contenidos, feedback, interfaz y optimizaciones; las funciones parciales se describen en su sección.
 
-Los ejemplos de sintaxis de esta hoja son propuestas para extender los formatos, no comandos que el motor ya soporte.
+El orden de trabajo local se conserva en este resumen; el estado comprobado se detalla a continuación. No quedan mejoras clasificadas como pendientes.
 
-## Base que ya existe
+## Criterio de estado
 
-No volver a planificar como pendiente lo que ya está implementado:
+Las mejoras se marcan como **completas** cuando están implementadas y verificadas en el proyecto, **parciales** cuando hay una versión limitada pero no cubre el objetivo original y **pendientes** cuando todavía no están implementadas. Los formatos nuevos mantienen defaults para que los archivos antiguos sigan funcionando.
 
-- Movimiento arcade, bots por equipos, HUD básico, hitmarker, salud, munición y marcador.
-- Armas `.gmdl`, colecciones `.gmcl`, accesorios `.gmat`, slots actuales y balística básica.
-- Mapas `.map` con `include`, metadatos, ambiente, iluminación y `flicker`, escaleras, waypoints, zonas snow/water, triggers, partículas, sonidos, decals, clips y objetos rompibles.
+## Completado y verificado
 
-El README y las guías de formatos deben distinguir claramente entre funciones disponibles, funciones parciales y esta hoja de ruta.
+### Fiabilidad y flujo de contenido
 
-## Prioridad 0 — fiabilidad y flujo de trabajo
+- El menú descubre mapas, armas sueltas, colecciones y accesorios al crearse. **F6** recarga mapa y arma equipada, preserva munición/reserva/modo disponible y actualiza objetivos y `navlink` recibidos por los bots.
+- Los formatos conservan sintaxis legacy como `stat auto` y `sound ruta pitch`. El parser informa stats desconocidos/no válidos, slots duplicados y requisitos de sight con archivo y línea.
+- Los diagnósticos de `include` conservan el archivo/línea original. Los avisos globales de mapa (complejidad y nombres de objetos duplicados) identifican el mapa raíz y usan línea 0.
+- Los errores de material mantienen el material magenta y dejan un diagnóstico. El menú reúne los nombres visibles de mapas, armas (incluidas entradas de colecciones) y accesorios; marca colisiones sin distinguir mayúsculas.
+- Las pruebas recorren mapas, armas, colecciones y accesorios incluidos, compatibilidad legacy, fixtures inválidas, ataques especiales, recámara, modos, F6 y descubrimiento de armas; comprueban objetivos y `navlink` tras F6, rutas por grafo, salto explícito, bake runtime de navmesh, ruta de bot alrededor de una pared, dianas, postprocesado, aviso GMDL (>500 piezas), comparativa, registro común de nombres y el loadout completo. El batching comprueba las seis primitivas, sus posiciones, transformaciones jerárquicas, exclusiones y colisiones. Última verificación: 155 aserciones principales headless, 163 con Xvfb/backend gráfico, 15 de pooling, suite de perfil, importación y arranque headless de 120 frames con Godot 4.7.2; además, se construyeron los seis mapas del checkout.
 
-### Validador y recarga
+### Manejo, combate e interfaz
 
-- Añadir recarga en caliente de `weapons/` y `maps/` mediante vigilante de archivos o un atajo que no choque con los atajos del editor Godot. Si el arma equipada sigue existiendo, conservarla.
-- Mostrar errores en consola y en el menú sin cerrar la partida: archivo y línea originales, stat desconocido o inválido, material/accesorio inexistente, slot incompatible, sight requerido ausente y nombres duplicados.
-- Conservar el material magenta como pista visual, acompañándolo de un diagnóstico legible.
-- Al expandir `include`, conservar el archivo y número de línea de origen para que el diagnóstico apunte al archivo correcto.
+- Stats de ADS/equipamiento/sprint, movimiento, bloom, dispersión y retroceso simple; modos auto/semi/burst, `cycle`, `chamber` y recarga de cargador o por cartucho.
+- Disparo hitscan o proyectil, caída de daño, penetración configurada, multiplicadores por zona corporal, trazadoras y casquillos.
+- Ataques de granada con daño radial/fusible y melee con alcance/cooldown, configurables por arma.
+- Accesorios con slots, alias `grip`/`underbarrel`, requisitos/conflictos, piezas ocultables, óptica/sight, láser y linterna; modificadores de arma y tipos AP, hollow point y tracer.
+- HUD con killfeed, hitmarker, dirección del daño, números de daño con F3, aviso de munición baja y marcador de equipos con Tab. El modo burst se etiqueta como BURST.
+- El menú compara dos armas en una gráfica de daño frente a distancia e indica daño, RPM y cargador. El falloff se interpola linealmente entre `falloff_start` y `falloff_end`; se verificó la construcción del modal y la carga de sus dos series.
 
-### Pruebas de compatibilidad
+### Mapas
 
-- Cargar todos los mapas, armas, colecciones y accesorios incluidos.
-- Añadir pruebas de archivos antiguos para asegurar que los valores por defecto y las sintaxis existentes (`stat auto`, `sound ruta pitch`) siguen funcionando.
-- Añadir archivos de prueba con errores y comprobar que el validador informa de ellos sin bloquear la partida.
+- Geometría y materiales, UV por cara, ambiente, sol con sombra, niebla, exposición y bloom ajustables por mapa, luces omni/spot con flicker, emisión local `glow`, partículas, sonido, decals, zonas snow/water, triggers, puertas, rompibles y escaleras.
+- Pickups de salud/munición, objetivos hill/dom, múltiples spawns por equipo, `include`, `prefab` con transform simple y `repeat` geométrico.
+- Aviso por complejidad de mapa (por defecto más de 1200 objetos) y por más de 100 pickups.
+- Campo de tiro en `range.map` con cinco dianas reactivas, distancias marcadas, daño, reposición y cero bots en modo `PRACTICE`.
+- El parser avisa si un arma supera 500 piezas; se probaron los clamps de exposición y glow.
 
-## Prioridad 1 — manejo y combate
+### Efectos transitorios
 
-### Manejo del arma
+- El autoload `EffectPool` reutiliza trazadoras del jugador y bots, casquillos, impactos y partículas de ruptura; conserva hasta 48 instancias inactivas por tipo. Los emisores y decals del mapa son persistentes, y actualmente no hay decals dinámicos de impactos que requieran pooling.
 
-Añadir stats opcionales por arma para diferenciar sensaciones sin cambiar el daño:
+### Rendimiento y geometría estática
 
-```text
-stat ads_time 0.28        # segundos para entrar en ADS
-stat equip_time 0.45      # tiempo de equipamiento
-stat sprint_time 0.22     # demora al disparar después de correr
-stat walk_mult 0.94       # velocidad al caminar
-stat bloom 0.004          # dispersión que añade cada disparo seguido
-stat bloom_max 0.03
-stat bloom_recover 0.025  # recuperación por segundo
-stat spread_move_mult 1.6
-```
+- El batching agrupa `box`, `wedge`, `stairs`, `cylinder`, `sphere` y `cone` por recurso de material y celda de 24×12×24 m. Usa `MultiMesh` para geometría idéntica y `SurfaceTool` para fusionar las restantes; mantiene colisionadores y transformaciones jerárquicas. Omite objetos con nombre, emisión/glow y transparencia. Verificado con fixture y suites headless/gráfica.
 
-Mantener retroceso simple; el bloom aporta variación al spray sin exigir patrones de retroceso.
+### Perfil, desbloqueos y modos
 
-### Modos de fuego y ciclo
+- Tres clases persistentes guardan primaria, secundaria, melee, granadas, accesorios independientes por arma y skin. Las bajas suman 100 XP; el nivel se deriva del XP y desbloquea armas/skins. El menú deshabilita opciones bloqueadas y pasa el payload completo a partida; se comprobó aplicación de ataques, alternancia 1/2 con munición independiente y skin sin mutar el material fuente.
+- `Gun Game` avanza por baja del jugador a través de las seis armas del catálogo, impide cambiar a la secundaria y se completa al llegar al final sin desbordar la secuencia.
 
-```text
-modes auto semi burst
-stat burst_count 3
-stat burst_delay 0.18
-cycle pump                 # bolt | pump | lever | none
-stat cycle_time 0.9
-stat chamber 1             # bala extra en recámara cuando corresponda
-```
+## Parcial
 
-Compatibilidad: `stat auto 1` equivale a `modes auto semi`; `stat auto 0`, a `modes semi`.
+- **Navegación de bots:** el mapa hornea de forma asíncrona un `NavigationMesh` desde colisionadores estáticos de la capa 1; `NavigationAgent3D` sigue una ruta de superficie verificada alrededor de una pared. Dijkstra por waypoints visibles (≤14 m, diferencia vertical ≤2 m) y enlaces bidireccionales `navlink` siguen activos como fallback, con salto explícito y propagación verificada tras F6. El bake es inicial por carga: no incorpora geometría dinámica ni se actualiza ante cambios durante la partida.
+- **Recarga:** F6 evita volver al menú y conserva el estado esencial, pero no hay watcher de sistema de archivos. El menú vuelve a escanear al reconstruirse; F6 no añade un arma nueva a la lista abierta.
+- **Granada y melee:** los ataques son jugables y configurables, pero no existen clases separadas de equipo, modelos propios de arma melee ni secuencias completas de animación/equipamiento para estos objetos.
+- **Reutilización de mapas:** `prefab`/`include` rota y traslada la posición de las líneas compatibles; en esta fase no constituye una jerarquía de escenas con parámetros ni transformación completa de todos los campos angulares.
+- **Iluminación:** el mapa admite luces omni/spot, sol, sombras, glow y postprocesado por mapa. La acción `light:` de trigger solo controla luces omni.
+- **Objetivos y spawn:** hill/dom capturan y puntúan por equipo; los bots eligen objetivos neutrales o enemigos; los spawns se eligen entre puntos del equipo y el jugador tiene protección breve tras reaparecer. No se evalúa seguridad del spawn ni hay lógica avanzada de rondas.
+- **Validación de complejidad:** mapas y armas generan avisos por cantidad de objetos/piezas y pickups; son diagnósticos, no límites de rendimiento. En esta integración, `astillero_07.map` (6.503 objetos) y `distrito_metro.map` (4.708) se construyen correctamente, pero superan el umbral configurado de 1.200 y emiten el aviso. El registro del menú compara nombres visibles, no sus nombres de archivo.
+- **Rotura:** los objetos rompibles tienen salud y efecto visual/sonido; no simulan una respuesta física detallada por material.
 
-### Recargas y sonidos
+## Pendiente
 
-```text
-stat reload 2.0
-stat reload_empty 2.6
-reload_type shells         # mag | shells
-stat reload_shell 0.55     # insertar cartuchos uno a uno; interrumpible
+No quedan mejoras clasificadas como pendientes en esta hoja de ruta. Las funciones con cobertura parcial y sus límites se describen en **Parcial**; el contenido fuera de esta fase se conserva al final del documento.
 
-sound shoot assets/sounds/shoot_rifle.wav pitch 1.0
-sound reload assets/sounds/reload_mag.wav
-sound empty assets/sounds/click.wav
-sound cycle assets/sounds/bolt.wav
-sound draw assets/sounds/draw.wav
-sound ads assets/sounds/ads.wav
-```
+## Fuera de esta fase
 
-La forma antigua `sound ruta pitch x` seguirá definiendo el sonido de disparo. Añadir, más adelante, atenuación para bots y sonidos de impacto por superficie.
-
-### Feedback de combate
-
-- Diferenciar hitmarker de impacto, headshot y eliminación, con opciones de sonido.
-- Añadir killfeed, indicador de dirección del daño y vista ampliada del marcador con Tab.
-- Ofrecer números de daño opcionales y aviso de cargador bajo.
-- Conservar el click al disparar con el cargador vacío.
-
-## Prioridad 2 — modelos y accesorios
-
-### Piezas animables
-
-Extender los grupos actuales con etiquetas y animaciones por pieza, sin cambiar las armas viejas:
-
-```text
-group slide pos 0 0.05 0 tag slide
-part box chrome pos 0 0 -0.05 size 0.046 0.06 0.27 parent slide
-group mag pos 0 -0.12 0 tag mag
-part box black pos 0 0 0 size 0.04 0.16 0.055 parent mag
-
-anim shoot move slide offset 0 0 0.045 time 0.05 return 0.09
-anim cycle move pump offset 0 0 0.07 time 0.18
-anim reload hide mag from 0.25 to 0.7
-```
-
-`from`/`to` son fracciones de la animación. Añadir poses sprint/inspect y sway/bob configurables.
-
-### Slots y efectos de accesorios
-
-- Conservar `mag` y `grip`; `grip` será alias de `underbarrel`.
-- Incorporar `underbarrel`, `other` y `ammo`, además de optic/barrel.
-- En `.gmat`, admitir piezas ocultables por etiqueta, conflictos y requisitos de otros slots.
-- Añadir laser y linterna; munición AP, hollow point y trazadora; modificadores para ADS, equipamiento, velocidad, bloom y penetración.
-- Añadir stats opcionales como `penetration`, `torso_mult`, `limb_mult`, `ammo_type`, `flash_scale` y color de trazadora. Los valores textuales deben tener tipos documentados, no convertirse silenciosamente a cero.
-
-### Granada y melee
-
-Reutilizar piezas, materiales y animaciones para granadas y armas cuerpo a cuerpo. Definir daño, alcance/radio, velocidad, fusible y animación en archivos de contenido.
-
-## Prioridad 3 — mapas y modos
-
-### Pickups, objetivos y spawn
-
-```text
-pickup health pos x y z respawn 15
-pickup ammo pos x y z respawn 20
-objective hill pos x y z radius 6
-objective dom pos x y z radius 5 team neutral
-```
-
-Extender el formato de trigger existente con una acción de eliminación para volúmenes de vacío/lava, evitando crear una sintaxis paralela para escaleras o agua, que ya existen. Añadir puertas interactivas, puntos de aparición más seguros y protección breve al reaparecer.
-
-### Luces y superficies
-
-- Añadir luces spot y parámetros de dirección/ángulo; hacer que `glow` emita iluminación local real.
-- Incorporar `surface` en materiales para impactos, pasos y resistencia a penetración:
-
-```text
-color crate 0.5 0.35 0.2 rough 0.9 surface wood
-```
-
-- Ampliar los objetos rompibles con materiales y respuesta física apropiada.
-
-### Contenido reutilizable y bots
-
-- Añadir `repeat` y `prefab` con transformaciones sencillas; `include` de materiales ya existe.
-- Avanzar desde waypoints hacia navegación por objetivos, con enlaces de salto manuales donde hagan falta.
-- Crear un campo de tiro con distancias conocidas para probar el daño y el falloff.
-
-## Prioridad 4 — interfaz, acabado y rendimiento
-
-### Interfaz inspirada en shooters tácticos
-
-- Mejorar jerarquía visual y legibilidad del menú, selector de mapa y arma, tarjetas de accesorios, HUD, marcador y killfeed.
-- Añadir barras comparativas de estadísticas y una gráfica de caída de daño.
-- Usar una identidad visual coherente y propia; la referencia a Phantom Forces es de estilo, no una instrucción para copiar sus recursos.
-
-### Render y rendimiento
-
-- Añadir sombras de sol, bloom moderado, exposición por mapa y efectos de partículas por superficie.
-- Reutilizar instancias mediante pools para partículas, trazadoras, casquillos y decals.
-- Fusionar geometría estática por material e instanciar piezas repetidas.
-- Dar avisos configurables cuando un arma o mapa supere límites de complejidad.
-
-### Perfil y progresión
-
-- Guardar loadouts en perfil: primaria, secundaria, melee, granada y accesorios; permitir varias clases.
-- Incorporar packs con metadatos y aviso ante nombres en conflicto, desbloqueos, skins y modos como Gun Game.
-
-Dejar multijugador LAN, ragdoll y texturas PBR para una fase posterior: requieren más trabajo que las mejoras de manejo, contenido y UI.
+Multijugador LAN, ragdoll y texturas PBR quedan para una etapa posterior. El proyecto sigue siendo una partida local; esta hoja no los marca como implementados.

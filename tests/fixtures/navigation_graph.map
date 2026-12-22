@@ -1,0 +1,6 @@
+map "Navigation Graph"
+waypoint id start pos 0 0 0
+waypoint id middle pos 10 0 0
+waypoint id ledge pos 20 0 0
+waypoint id landing pos 40 4 0
+navlink from ledge to landing jump

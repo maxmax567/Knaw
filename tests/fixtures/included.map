@@ -1,0 +1,5 @@
+# Los diagnósticos deben conservar este archivo.
+color wood 0.5 0.3 0.2 surface wood resistance 1.2
+box wood pos 0 0 0 size 2 1 2 name crate
+unknown_command should_warn
+box missing pos 0 1 0 size 1 1 1

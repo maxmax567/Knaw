@@ -28,6 +28,31 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
         "kick": 0.028,
         "ads_fov": 54.0,
         "ads_speed": 1.0,
+        "ads_time": 0.28,
+        "equip_time": 0.45,
+        "sprint_time": 0.22,
+        "walk_mult": 0.94,
+        "sway_mult": 1.0,
+        "bob_mult": 1.0,
+        "bloom": 0.004,
+        "bloom_max": 0.03,
+        "bloom_recover": 0.025,
+        "spread_move_mult": 1.6,
+        "modes": PackedStringArray(["auto", "semi"]),
+        "burst_count": 3,
+        "burst_delay": 0.18,
+        "cycle": "none",
+        "cycle_time": 0.0,
+        "chamber": 0,
+        "reload_empty": -1.0,
+        "reload_type": "mag",
+        "reload_shell": 0.55,
+        "penetration": 0.0,
+        "torso_mult": 1.0,
+        "limb_mult": 1.0,
+        "ammo_type": "default",
+        "flash_scale": 1.0,
+        "tracer_color": Vector3(1.0, 0.72, 0.30),
         "sound": "assets/sounds/shoot_rifle.wav",
         "sound_pitch": 1.0,
         "muzzle_pos": Vector3(0.0, 0.035, -0.56),
@@ -38,19 +63,41 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
         "hip_rot": Vector3.ZERO,
         "ads_pos": Vector3(0.0, -0.137, -0.62),
         "ads_rot": Vector3.ZERO,
+        "sprint_pos": Vector3(0.34, -0.34, -0.55),
+        "sprint_rot": Vector3(0.28, -0.38, 0.10),
+        "inspect_pos": Vector3(0.25, -0.12, -0.52),
+        "inspect_rot": Vector3(-0.25, 0.55, 0.18),
         "anim_reload_dip": 0.095,
         "anim_reload_tilt": 0.62,
         "anim_draw_dip": 0.22,
         "anim_draw_time": 0.4,
         "anim_shoot_roll": 0.0,
         "slots": {},
+        "conflicts": [],
+        "requires": [],
+        "hidden_tags": [],
+        "sounds": {"shoot": "assets/sounds/shoot_rifle.wav"},
+        "diagnostics": [],
+        "animations": [],
+        "piece_tags": {},
+        "effects": [],
+        "explicit_stats": [],
+        "grenade_damage": 80.0,
+        "grenade_radius": 5.0,
+        "grenade_fuse": 2.4,
+        "grenade_speed": 11.0,
+        "grenade_count": 1,
+        "melee_damage": 36.0,
+        "melee_range": 1.8,
+        "melee_cooldown": 0.55,
     }
     var lines: PackedStringArray = read_lines(path)
     if lines.is_empty():
         push_error("GMDL: no puedo abrir " + path)
         return data
     var materials: Dictionary = {}
-    # Primera pasada: nombre, stats, poses, slots y materiales.
+    data["source_path"] = path.get_slice("#", 0)
+    # Primera pasada: nombre, stats, poses, slots, animaciones y materiales.
     for i in range(lines.size()):
         var tokens: PackedStringArray = tokenize(lines[i])
         if tokens.is_empty():
@@ -67,11 +114,36 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
                     data["attachment"] = tokens[1]
             "stat":
                 if tokens.size() > 2:
-                    data[tokens[1]] = tokens[2].to_float()
+                    parse_stat(tokens, data, path, i + 1)
+                else:
+                    add_diagnostic(data, path, i + 1, "stat requiere nombre y valor", "error")
+            "effect":
+                parse_effect(tokens, data, path, i + 1)
+            "grenade", "melee":
+                parse_special_attack(tokens, data, path, i + 1)
+            "modes":
+                var modes := PackedStringArray()
+                for mode in tokens.slice(1):
+                    if mode not in ["auto", "semi", "burst"]:
+                        add_diagnostic(data, path, i + 1, "modo de fuego desconocido '%s'" % mode, "error")
+                    elif not modes.has(mode):
+                        modes.append(mode)
+                if modes.is_empty():
+                    add_diagnostic(data, path, i + 1, "modes debe declarar al menos un modo válido", "error")
+                else:
+                    data["modes"] = modes
+            "reload_type":
+                if tokens.size() > 1 and tokens[1] in ["mag", "shells"]:
+                    data["reload_type"] = tokens[1]
+                else:
+                    add_diagnostic(data, path, i + 1, "reload_type debe ser mag o shells", "error")
+            "cycle":
+                if tokens.size() > 1 and tokens[1] in ["bolt", "pump", "lever", "none"]:
+                    data["cycle"] = tokens[1]
+                else:
+                    add_diagnostic(data, path, i + 1, "cycle debe ser bolt, pump, lever o none", "error")
             "sound":
-                if tokens.size() > 1:
-                    data["sound"] = tokens[1]
-                data["sound_pitch"] = float_after(tokens, "pitch", 1.0)
+                parse_sound(tokens, data, path, i + 1)
             "muzzle":
                 data["muzzle_pos"] = vec3_after(tokens, "pos", data["muzzle_pos"])
             "eject":
@@ -80,12 +152,14 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
             "sight":
                 data["sight_pos"] = vec3_after(tokens, "pos", Vector3.INF)
             "pose":
-                if tokens.size() > 1 and tokens[1] in ["hip", "ads"]:
+                if tokens.size() > 1 and tokens[1] in ["hip", "ads", "sprint", "inspect"]:
                     data[tokens[1] + "_pos"] = vec3_after(tokens, "pos", data[tokens[1] + "_pos"])
-                    data[tokens[1] + "_rot"] = vec3_after(tokens, "rot", Vector3.ZERO)
+                    data[tokens[1] + "_rot"] = vec3_after(tokens, "rot", data[tokens[1] + "_rot"])
             "slot":
                 if tokens.size() > 1:
                     var slots: Dictionary = data["slots"]
+                    if slots.has(tokens[1]):
+                        add_diagnostic(data, path, i + 1, "slot duplicado '%s'" % tokens[1], "error")
                     slots[tokens[1]] = {
                         "pos": vec3_after(tokens, "pos", Vector3.ZERO),
                         "rot": vec3_after(tokens, "rot", Vector3.ZERO),
@@ -101,6 +175,25 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
                             data["anim_draw_time"] = float_after(tokens, "time", data["anim_draw_time"])
                         "shoot":
                             data["anim_shoot_roll"] = float_after(tokens, "roll", 0.0)
+                    if tokens.size() > 2 and tokens[2] in ["move", "hide"]:
+                        var default_tag: String = tokens[3] if tokens.size() > 3 and tokens[3] not in ["tag", "offset", "time", "return", "from", "to"] else ""
+                        var anim: Dictionary = {"event": tokens[1], "type": tokens[2], "tag": string_after(tokens, "tag", default_tag)}
+                        if tokens[2] == "move":
+                            anim["offset"] = vec3_after(tokens, "offset", Vector3.ZERO)
+                            anim["time"] = float_after(tokens, "time", 0.12)
+                            anim["return"] = float_after(tokens, "return", 0.12)
+                        else:
+                            anim["from"] = float_after(tokens, "from", 0.0)
+                            anim["to"] = float_after(tokens, "to", 1.0)
+                        data["animations"].append(anim)
+            "hide":
+                if tokens.size() > 2 and tokens[1] == "tag":
+                    data["hidden_tags"] = data.get("hidden_tags", [])
+                    data["hidden_tags"].append(tokens[2])
+            "conflicts", "requires":
+                if tokens.size() > 1:
+                    data[tokens[0]] = data.get(tokens[0], [])
+                    data[tokens[0]].append(tokens[1])
             "material":
                 define_material(tokens, materials, i + 1)
     # Alineacion automatica de miras: el punto sight queda en el centro.
@@ -110,18 +203,21 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
         data["ads_pos"] = Vector3(-sight.x, -sight.y, ads.z)
     if float(data["damage_min"]) < 0.0:
         data["damage_min"] = float(data["damage"]) * 0.35
+    if data["requires"].has("sight") and data["sight_pos"] == Vector3.INF:
+        add_diagnostic(data, path, 1, "falta el punto sight requerido", "error")
     # Segunda pasada: grupos y piezas del modelo.
     var root_node := Node3D.new()
     root_node.name = str(data["name"]).replace(" ", "_").replace("-", "_")
     parent.add_child(root_node)
     data["root"] = root_node
     var groups: Dictionary = {"": root_node}
+    var part_count := 0
     for i in range(lines.size()):
         var tokens: PackedStringArray = tokenize(lines[i])
         if tokens.is_empty():
             continue
         match tokens[0]:
-            "weapon", "attachment", "attachment_name", "collection", "end", "stat", "sound", "muzzle", "eject", "sight", "pose", "slot", "anim", "material", "recoil_pattern", "recoil_step":
+            "weapon", "attachment", "attachment_name", "collection", "end", "stat", "modes", "cycle", "reload_type", "sound", "muzzle", "eject", "sight", "pose", "slot", "anim", "effect", "grenade", "melee", "material", "hide", "conflicts", "requires", "recoil_pattern", "recoil_step":
                 pass
             "group":
                 if tokens.size() > 1:
@@ -133,13 +229,126 @@ static func load_weapon(path: String, parent: Node3D) -> Dictionary:
                     var holder: Node3D = groups.get(parent_name, root_node)
                     holder.add_child(node)
                     groups[tokens[1]] = node
+                    var tag: String = string_after(tokens, "tag", "")
+                    if tag != "":
+                        data["piece_tags"][tag] = node
             "part":
+                part_count += 1
                 var parent_name: String = string_after(tokens, "parent", "")
                 var holder: Node3D = groups.get(parent_name, root_node)
                 build_part(tokens, materials, holder, i + 1)
             _:
-                push_warning("GMDL linea %d: comando desconocido '%s'" % [i + 1, tokens[0]])
+                add_diagnostic(data, path, i + 1, "comando desconocido '%s'" % tokens[0], "warning")
+    data["part_count"] = part_count
+    if part_count > 500:
+        add_diagnostic(data, path, 0, "el arma contiene %d piezas; supera el umbral recomendado de 500" % part_count, "warning")
     return data
+
+static func parse_stat(tokens: PackedStringArray, data: Dictionary, path: String, line_no: int) -> void:
+    var key: String = tokens[1]
+    var raw: String = tokens[2]
+    var string_stats := ["ammo_type"]
+    var vector_stats := ["tracer_color"]
+    var numeric_stats := ["damage", "damage_min", "falloff_start", "falloff_end", "bullet_velocity", "bullet_gravity", "headshot_mult", "rpm", "mag", "reserve", "reload", "reload_empty", "auto", "pellets", "spread_hip", "spread_ads", "recoil", "kick", "ads_fov", "ads_speed", "ads_time", "equip_time", "sprint_time", "walk_mult", "sway_mult", "bob_mult", "bloom", "bloom_max", "bloom_recover", "spread_move_mult", "burst_count", "burst_delay", "cycle_time", "chamber", "reload_shell", "penetration", "torso_mult", "limb_mult", "flash_scale", "damage_mult", "rpm_mult", "mag_add", "reserve_add", "reload_mult", "spread_hip_mult", "spread_ads_mult", "recoil_mult", "kick_mult", "ads_fov_add", "ads_speed_mult", "velocity_mult", "sound_pitch_mult"]
+    if key == "auto":
+        if not raw.is_valid_float():
+            add_diagnostic(data, path, line_no, "stat auto requiere un número", "error")
+            return
+        var is_auto: bool = raw.to_float() != 0.0
+        data["auto"] = 1 if is_auto else 0
+        data["modes"] = PackedStringArray(["auto", "semi"] if is_auto else ["semi"])
+        data["explicit_stats"].append(key)
+        return
+    if key in string_stats:
+        if key == "ammo_type" and raw not in ["default", "ap", "hollow_point", "tracer"]:
+            add_diagnostic(data, path, line_no, "ammo_type debe ser default, ap, hollow_point o tracer", "error")
+            return
+        data[key] = raw
+        data["explicit_stats"].append(key)
+    elif key in vector_stats:
+        if tokens.size() < 5 or not tokens[2].is_valid_float() or not tokens[3].is_valid_float() or not tokens[4].is_valid_float():
+            add_diagnostic(data, path, line_no, "stat %s requiere tres componentes numéricos" % key, "error")
+            return
+        data[key] = Vector3(tokens[2].to_float(), tokens[3].to_float(), tokens[4].to_float())
+        data["explicit_stats"].append(key)
+    elif key in numeric_stats:
+        if not raw.is_valid_float():
+            add_diagnostic(data, path, line_no, "valor no numérico para stat %s: '%s'" % [key, raw], "error")
+            return
+        data[key] = raw.to_float()
+        data["explicit_stats"].append(key)
+    else:
+        add_diagnostic(data, path, line_no, "stat desconocido '%s'" % key, "error")
+
+static func parse_special_attack(tokens: PackedStringArray, data: Dictionary, path: String, line_no: int) -> void:
+    var values: Dictionary
+    var allowed: Array[String]
+    if tokens[0] == "grenade":
+        values = {"damage": "grenade_damage", "radius": "grenade_radius", "fuse": "grenade_fuse", "speed": "grenade_speed", "count": "grenade_count"}
+        allowed = ["damage", "radius", "fuse", "speed", "count"]
+    else:
+        values = {"damage": "melee_damage", "range": "melee_range", "cooldown": "melee_cooldown"}
+        allowed = ["damage", "range", "cooldown"]
+    for token in allowed:
+        var index: int = tokens.find(token)
+        if index == -1:
+            continue
+        if index + 1 >= tokens.size() or not tokens[index + 1].is_valid_float():
+            add_diagnostic(data, path, line_no, "%s %s requiere un número" % [tokens[0], token], "error")
+            continue
+        var value: float = tokens[index + 1].to_float()
+        if value < 0.0:
+            add_diagnostic(data, path, line_no, "%s %s no puede ser negativo" % [tokens[0], token], "error")
+            continue
+        if token == "count" and not is_equal_approx(value, roundf(value)):
+            add_diagnostic(data, path, line_no, "grenade count debe ser un entero", "error")
+            continue
+        data[values[token]] = int(value) if token == "count" else value
+
+static func parse_effect(tokens: PackedStringArray, data: Dictionary, path: String, line_no: int) -> void:
+    if tokens.size() < 2 or tokens[1] not in ["laser", "flashlight"]:
+        add_diagnostic(data, path, line_no, "effect debe ser laser o flashlight", "error")
+        return
+    var color := vec3_after(tokens, "color", Vector3(0.25, 0.8, 1.0) if tokens[1] == "laser" else Vector3(1.0, 0.82, 0.58))
+    var effect := {"type": tokens[1], "color": color, "range": maxf(1.0, float_after(tokens, "range", 24.0)), "energy": maxf(0.0, float_after(tokens, "energy", 1.0))}
+    data["effects"].append(effect)
+
+static func parse_sound(tokens: PackedStringArray, data: Dictionary, path: String, line_no: int) -> void:
+    if tokens.size() < 2:
+        add_diagnostic(data, path, line_no, "sound requiere una ruta", "error")
+        return
+    var sound_actions := ["shoot", "reload", "empty", "cycle", "draw", "ads", "hit", "headshot", "kill"]
+    var action := "shoot"
+    var sound_path := tokens[1]
+    var arg_start := 2
+    if tokens[1] in sound_actions:
+        if tokens.size() < 3:
+            add_diagnostic(data, path, line_no, "sound %s requiere una ruta" % tokens[1], "error")
+            return
+        action = tokens[1]
+        sound_path = tokens[2]
+        arg_start = 3
+    var pitch := 1.0
+    var pitch_idx := tokens.find("pitch")
+    if pitch_idx >= arg_start:
+        if pitch_idx + 1 >= tokens.size() or not tokens[pitch_idx + 1].is_valid_float():
+            add_diagnostic(data, path, line_no, "pitch de sound debe ser numérico", "error")
+            return
+        pitch = tokens[pitch_idx + 1].to_float()
+    data["sounds"][action] = sound_path
+    if action == "shoot":
+        data["sound"] = sound_path
+        data["sound_pitch"] = pitch
+    data["sound_pitch_%s" % action] = pitch
+
+static func add_diagnostic(data: Dictionary, path: String, line_no: int, message: String, severity: String = "warning") -> void:
+    var issue := {"path": path.get_slice("#", 0), "line": line_no, "message": message, "severity": severity}
+    data["diagnostics"].append(issue)
+    var text: String = "%s:%d: %s" % [issue["path"], line_no, message]
+    if severity == "error":
+        push_error(text)
+    else:
+        push_warning(text)
 
 static func read_lines(path: String) -> PackedStringArray:
     # Sin selector: el archivo tal cual (.gmdl/.gmat) o la primera arma

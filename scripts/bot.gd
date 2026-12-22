@@ -7,6 +7,8 @@ extends CharacterBody3D
 signal died(bot_team: String, killer_team: String, killer_name: String, bot_name: String)
 
 const GRAVITY := 17.0
+const AUTO_LINK_DISTANCE := 14.0
+const AUTO_LINK_VERTICAL_DELTA := 2.0
 const Sounds := preload("res://scripts/sounds.gd")
 const TEAM_COLORS := {"A": Color(0.10, 0.55, 0.95), "B": Color(0.95, 0.42, 0.08)}
 
@@ -18,6 +20,8 @@ var dead := false
 var respawn_timer := 0.0
 var spawn_points: Array = []
 var waypoints: Array = []
+var navigation_links: Array = []
+var objectives: Array = []
 var combatants: Array = []
 var zones: Array = []
 var effects_parent: Node
@@ -29,6 +33,7 @@ var shot_damage := 9.0
 var move_speed := 5.0
 
 var collision_shape: CollisionShape3D
+var navigation_agent: NavigationAgent3D
 var body_root: Node3D
 var leg_l: MeshInstance3D
 var leg_r: MeshInstance3D
@@ -45,6 +50,12 @@ var seen_since := -1.0
 var perception_timer := 0.0
 var waypoint_target := Vector3.ZERO
 var has_waypoint := false
+var route_points: Array[Dictionary] = []
+var route_index := 0
+var route_goal := Vector3(INF, INF, INF)
+var route_refresh_timer := 0.0
+var navmesh_target := Vector3(INF, INF, INF)
+var navmesh_retry_timer := 0.0
 var strafe_dir := 1.0
 var strafe_timer := 0.0
 var burst_left := 0
@@ -54,13 +65,13 @@ var jump_cooldown := 0.0
 var stuck_timer := 0.0
 var walk_time := 0.0
 var tracer_material: StandardMaterial3D
-var effects: Array[Dictionary] = []
 
-func setup(p_team: String, p_name: String, p_spawns: Array, p_waypoints: Array, p_difficulty: int) -> void:
+func setup(p_team: String, p_name: String, p_spawns: Array, p_waypoints: Array, p_difficulty: int, p_navigation_links: Array = []) -> void:
     team = p_team
     bot_name = p_name
     spawn_points = p_spawns
     waypoints = p_waypoints
+    navigation_links = p_navigation_links
     difficulty = p_difficulty
     match difficulty:
         0:
@@ -93,6 +104,15 @@ func _ready() -> void:
     collision_shape.shape = capsule
     collision_shape.position.y = 0.89
     add_child(collision_shape)
+    navigation_agent = NavigationAgent3D.new()
+    navigation_agent.name = "NavigationAgent"
+    navigation_agent.radius = 0.36
+    navigation_agent.height = 1.78
+    navigation_agent.navigation_layers = 1
+    navigation_agent.path_desired_distance = 1.25
+    navigation_agent.target_desired_distance = 1.15
+    navigation_agent.path_max_distance = 3.5
+    add_child(navigation_agent)
     build_body()
     tracer_material = StandardMaterial3D.new()
     tracer_material.albedo_color = Color(1.0, 0.75, 0.40)
@@ -163,7 +183,7 @@ func is_alive() -> bool:
 func eye_pos() -> Vector3:
     return global_position + Vector3(0.0, 1.58, 0.0)
 
-func take_damage(amount: float, attacker_team: String, attacker_name: String, _hit_pos: Vector3) -> bool:
+func take_damage(amount: float, attacker_team: String, attacker_name: String, _hit_pos: Vector3, _attacker_pos: Vector3 = Vector3.ZERO) -> bool:
     if dead or attacker_team == team:
         return false
     health -= amount
@@ -197,6 +217,7 @@ func respawn() -> void:
         global_position = entry["position"]
         rotation.y = deg_to_rad(float(entry["yaw_deg"]))
     velocity = Vector3.ZERO
+    clear_route()
     pick_waypoint()
 
 func pick_waypoint() -> void:
@@ -213,6 +234,180 @@ func pick_waypoint() -> void:
                 best = cand
     waypoint_target = best
     has_waypoint = true
+
+func clear_route() -> void:
+    route_points.clear()
+    route_index = 0
+    route_goal = Vector3(INF, INF, INF)
+    route_refresh_timer = 0.0
+    navmesh_target = Vector3(INF, INF, INF)
+    navmesh_retry_timer = 0.0
+
+func waypoint_connection_clear(from_pos: Vector3, to_pos: Vector3) -> bool:
+    if not is_inside_tree() or get_world_3d() == null:
+        return true
+    var query := PhysicsRayQueryParameters3D.create(from_pos + Vector3.UP * 0.7, to_pos + Vector3.UP * 0.7, 1)
+    return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func waypoint_edges(index: int) -> Array[Dictionary]:
+    var edges: Array[Dictionary] = []
+    if index < 0 or index >= waypoints.size():
+        return edges
+    var from_pos: Vector3 = waypoints[index]
+    for other in range(waypoints.size()):
+        if other == index:
+            continue
+        var to_pos: Vector3 = waypoints[other]
+        if from_pos.distance_to(to_pos) <= AUTO_LINK_DISTANCE and absf(from_pos.y - to_pos.y) <= AUTO_LINK_VERTICAL_DELTA and waypoint_connection_clear(from_pos, to_pos):
+            edges.append({"to": other, "jump": false})
+    for link in navigation_links:
+        var from_index: int = int(link.get("from", -1))
+        var to_index: int = int(link.get("to", -1))
+        var neighbor := -1
+        if from_index == index:
+            neighbor = to_index
+        elif to_index == index:
+            neighbor = from_index
+        if neighbor < 0 or neighbor >= waypoints.size() or neighbor == index:
+            continue
+        var already_connected := false
+        for edge_index in range(edges.size()):
+            if int(edges[edge_index].get("to", -1)) == neighbor:
+                edges[edge_index]["jump"] = bool(link.get("jump", false))
+                already_connected = true
+                break
+        if not already_connected:
+            edges.append({"to": neighbor, "jump": bool(link.get("jump", false))})
+    return edges
+
+func find_waypoint_route(start_pos: Vector3, goal_pos: Vector3) -> Array[Dictionary]:
+    var route: Array[Dictionary] = []
+    if waypoints.size() < 2:
+        return route
+    var start_index := 0
+    var goal_index := 0
+    var start_distance := INF
+    var goal_distance := INF
+    for index in range(waypoints.size()):
+        var point: Vector3 = waypoints[index]
+        var start_candidate: float = start_pos.distance_squared_to(point)
+        var goal_candidate: float = goal_pos.distance_squared_to(point)
+        if start_candidate < start_distance:
+            start_distance = start_candidate
+            start_index = index
+        if goal_candidate < goal_distance:
+            goal_distance = goal_candidate
+            goal_index = index
+    if start_index == goal_index:
+        return route
+    var distances: Array[float] = []
+    var previous: Array[int] = []
+    var visited: Array[bool] = []
+    for _index in range(waypoints.size()):
+        distances.append(INF)
+        previous.append(-1)
+        visited.append(false)
+    distances[start_index] = 0.0
+    for _step in range(waypoints.size()):
+        var current := -1
+        var best_distance := INF
+        for index in range(waypoints.size()):
+            if not visited[index] and distances[index] < best_distance:
+                best_distance = distances[index]
+                current = index
+        if current < 0:
+            break
+        if current == goal_index:
+            break
+        visited[current] = true
+        var current_pos: Vector3 = waypoints[current]
+        for edge in waypoint_edges(current):
+            var neighbor: int = int(edge["to"])
+            if visited[neighbor]:
+                continue
+            var neighbor_pos: Vector3 = waypoints[neighbor]
+            var candidate: float = distances[current] + current_pos.distance_to(neighbor_pos)
+            if candidate < distances[neighbor]:
+                distances[neighbor] = candidate
+                previous[neighbor] = current
+    if previous[goal_index] < 0:
+        return route
+    var reverse_path: Array[int] = []
+    var cursor: int = goal_index
+    while cursor != start_index and cursor >= 0:
+        reverse_path.append(cursor)
+        cursor = previous[cursor]
+    if cursor != start_index:
+        return route
+    reverse_path.reverse()
+    var previous_index: int = start_index
+    for index in reverse_path:
+        var jump := false
+        for edge in waypoint_edges(previous_index):
+            if int(edge["to"]) == index:
+                jump = bool(edge.get("jump", false))
+                break
+        route.append({"position": waypoints[index], "from_position": waypoints[previous_index], "jump": jump})
+        previous_index = index
+    return route
+
+func route_move_target(goal_pos: Vector3, delta: float) -> Vector3:
+    route_refresh_timer = maxf(0.0, route_refresh_timer - delta)
+    var refresh_route: bool = (route_points.is_empty() and route_refresh_timer <= 0.0) or route_goal.distance_to(goal_pos) > 3.0
+    if refresh_route:
+        route_points = find_waypoint_route(global_position, goal_pos)
+        route_index = 0
+        route_goal = goal_pos
+        route_refresh_timer = 0.65
+    navmesh_retry_timer = maxf(0.0, navmesh_retry_timer - delta)
+    var graph_requires_jump := false
+    for graph_step in route_points:
+        if bool(graph_step.get("jump", false)):
+            graph_requires_jump = true
+            break
+    if not graph_requires_jump and navigation_agent != null and is_inside_tree():
+        var nav_map: RID = navigation_agent.get_navigation_map()
+        if nav_map.is_valid() and not NavigationServer3D.map_get_regions(nav_map).is_empty():
+            if navmesh_target.distance_to(goal_pos) > 2.0 or (navmesh_retry_timer <= 0.0 and navigation_agent.get_current_navigation_path().size() < 2):
+                navigation_agent.target_position = goal_pos
+                navmesh_target = goal_pos
+                navmesh_retry_timer = 0.65
+            var nav_target: Vector3 = navigation_agent.get_next_path_position()
+            var nav_path: PackedVector3Array = navigation_agent.get_current_navigation_path()
+            if nav_path.size() > 1 and not navigation_agent.is_navigation_finished():
+                if nav_target.distance_to(global_position) > 0.2:
+                    return nav_target
+    while route_index < route_points.size():
+        var step: Dictionary = route_points[route_index]
+        var point: Vector3 = step["position"]
+        var flat_distance := Vector2(global_position.x - point.x, global_position.z - point.z).length()
+        if flat_distance < 1.4 and absf(global_position.y - point.y) < 1.6:
+            route_index += 1
+            continue
+        var launch_pos: Vector3 = step.get("from_position", point)
+        var launch_dist := Vector2(global_position.x - launch_pos.x, global_position.z - launch_pos.z).length()
+        if bool(step.get("jump", false)) and is_on_floor() and launch_dist < 2.8 and flat_distance > 1.6 and jump_cooldown <= 0.0:
+            velocity.y = 6.4
+            jump_cooldown = 0.8
+        return point
+    return goal_pos
+
+func choose_objective() -> Node3D:
+    var best: Node3D = null
+    var best_distance := INF
+    for objective_value in objectives:
+        if not is_instance_valid(objective_value) or not objective_value is Node3D:
+            continue
+        var objective := objective_value as Node3D
+        if str(objective.get("owner_team")) == team:
+            continue
+        var bot_position: Vector3 = global_position if is_inside_tree() else position
+        var objective_position: Vector3 = objective.global_position if objective.is_inside_tree() else objective.position
+        var distance: float = bot_position.distance_to(objective_position)
+        if distance < best_distance:
+            best = objective
+            best_distance = distance
+    return best
 
 func has_line_of_sight(to_pos: Vector3) -> bool:
     var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
@@ -252,7 +447,6 @@ func now() -> float:
     return float(Time.get_ticks_msec()) / 1000.0
 
 func _physics_process(delta: float) -> void:
-    update_effects(delta)
     if flash_timer > 0.0:
         flash_timer -= delta
         torso_material.emission_enabled = true
@@ -307,15 +501,23 @@ func _physics_process(delta: float) -> void:
             if not want_move:
                 target_enemy = null
                 pick_waypoint()
-        elif has_waypoint:
-            move_target = waypoint_target
-            var flat_dist: float = Vector2(global_position.x - move_target.x, global_position.z - move_target.z).length()
-            if flat_dist < 1.4 and absf(global_position.y - move_target.y) < 1.6:
-                pick_waypoint()
+        else:
+            var objective := choose_objective()
+            if objective:
+                move_target = objective.global_position
+                var objective_dist: float = Vector2(global_position.x - move_target.x, global_position.z - move_target.z).length()
+                want_move = objective_dist > 0.85 or absf(global_position.y - move_target.y) > 1.3
+            elif has_waypoint:
                 move_target = waypoint_target
-            want_move = true
-            speed *= 1.12
+                var flat_dist: float = Vector2(global_position.x - move_target.x, global_position.z - move_target.z).length()
+                if flat_dist < 1.4 and absf(global_position.y - move_target.y) < 1.6:
+                    pick_waypoint()
+                    move_target = waypoint_target
+                want_move = true
+                speed *= 1.12
         if want_move:
+            if not enemy_visible:
+                move_target = route_move_target(move_target, delta)
             face_towards(move_target, delta, 6.0)
     var wish := Vector3.ZERO
     if want_move:
@@ -441,35 +643,15 @@ func shoot_once() -> void:
                 var collider_node := collider as Node3D
                 if collider_node and end_pos.y > collider_node.global_position.y + 1.42:
                     dmg *= 1.5
-                collider.call("take_damage", dmg, team, bot_name, end_pos)
+                collider.call("take_damage", dmg, team, bot_name, end_pos, from_pos)
     Sounds.play_3d(self, "assets/sounds/shoot_rifle.wav", muzzle.global_position, -7.0, randf_range(0.94, 1.04), 70.0)
     spawn_tracer(muzzle.global_position, end_pos)
 
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3) -> void:
     var length: float = from_pos.distance_to(to_pos)
-    if length < 0.15 or effects_parent == null:
+    if length < 0.15:
         return
-    var mesh := BoxMesh.new()
-    mesh.size = Vector3(0.006, 0.006, length)
-    var inst := MeshInstance3D.new()
-    inst.mesh = mesh
-    inst.material_override = tracer_material
-    inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    effects_parent.add_child(inst)
-    var dir: Vector3 = (to_pos - from_pos).normalized()
-    var up_hint: Vector3 = Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT
-    inst.global_transform = Transform3D(Basis.looking_at(dir, up_hint), (from_pos + to_pos) * 0.5)
-    effects.append({"node": inst, "timer": 0.055, "life": 0.055})
-
-func update_effects(delta: float) -> void:
-    for i in range(effects.size() - 1, -1, -1):
-        var entry: Dictionary = effects[i]
-        var timer: float = float(entry["timer"]) - delta
-        var node: Node3D = entry["node"] as Node3D
-        if timer <= 0.0 or node == null:
-            if node:
-                node.queue_free()
-            effects.remove_at(i)
-        else:
-            entry["timer"] = timer
-            effects[i] = entry
+    var effect_pool := get_node_or_null("/root/EffectPool")
+    if effect_pool == null or not effect_pool.has_method("spawn_tracer"):
+        return
+    effect_pool.call("spawn_tracer", from_pos, to_pos, tracer_material, 0.055)

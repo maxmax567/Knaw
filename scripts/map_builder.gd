@@ -1,4 +1,5 @@
 extends Node3D
+signal navigation_bake_finished(success: bool, polygon_count: int)
 ## MapBuilder: lee un archivo .map de texto (formato inventado, ver
 ## docs/MAP_FORMAT.md) y genera el nivel: ambiente (cielo, niebla, sol,
 ## musica), geometria, luces, particulas, sonido, rompibles, zonas,
@@ -13,25 +14,87 @@ var spawn_position := Vector3(0.0, 0.1, 30.0)
 var spawn_yaw_deg := 0.0
 var spawns: Dictionary = {"A": [], "B": []}
 var waypoints: Array = []
+var waypoint_ids: Dictionary = {}
+var navigation_links: Array[Dictionary] = []
+var pending_navigation_links: Array[Dictionary] = []
+var navigation_region: NavigationRegion3D
+var navigation_mesh: NavigationMesh
+var navigation_source: NavigationMeshSourceGeometryData3D
+var navigation_status := "pendiente"
+var navigation_polygon_count := 0
+var navigation_bake_started := false
+var navigation_bake_generation := 0
 var zones: Array = []
+var objectives: Array[Area3D] = []
+var geometry_count := 0
+var pickup_count := 0
+var static_batch_candidates: Array[Dictionary] = []
+var static_batches_created := 0
+var static_sources_batched := 0
+var static_instanced_sources := 0
+var static_merged_batches := 0
+var diagnostics: Array[Dictionary] = []
 var named_objects: Dictionary = {}
 var environment: Dictionary = {}
 var meta: Dictionary = {}
 var flicker_lights: Array = []
 var flicker_time := 0.0
+var source_paths := PackedStringArray()
+var source_line_numbers := PackedInt32Array()
+var active_source_path := ""
+var active_source_line := 0
+var root_map_path := ""
 
 const Sounds := preload("res://scripts/sounds.gd")
 const BreakableScript := preload("res://scripts/breakable.gd")
+const ObjectiveScript := preload("res://scripts/objective.gd")
+const DoorScript := preload("res://scripts/door.gd")
+const TrainingTargetScript := preload("res://scripts/training_target.gd")
 
 const ALL_FACES := ["top", "bottom", "front", "back", "left", "right", "slope"]
 
 func build(path: String) -> Dictionary:
+    root_map_path = path.get_slice("#", 0)
+    source_paths.clear()
+    source_line_numbers.clear()
+    materials.clear()
+    material_cache.clear()
+    spawns = {"A": [], "B": []}
+    waypoints.clear()
+    waypoint_ids.clear()
+    navigation_links.clear()
+    pending_navigation_links.clear()
+    navigation_region = null
+    navigation_mesh = null
+    navigation_source = null
+    navigation_status = "pendiente"
+    navigation_polygon_count = 0
+    navigation_bake_started = false
+    navigation_bake_generation += 1
+    zones.clear()
+    objectives.clear()
+    geometry_count = 0
+    pickup_count = 0
+    static_batch_candidates.clear()
+    static_batches_created = 0
+    static_sources_batched = 0
+    static_instanced_sources = 0
+    static_merged_batches = 0
+    diagnostics.clear()
+    named_objects.clear()
+    map_name = "Sin nombre"
+    spawn_position = Vector3(0.0, 0.1, 30.0)
+    spawn_yaw_deg = 0.0
+    environment.clear()
+    meta.clear()
+    flicker_lights.clear()
     var lines: PackedStringArray = expand_includes(path, [])
     if lines.is_empty():
         push_error("MapBuilder: no puedo abrir " + path)
         return result()
     # Primera pasada: nombre, spawns, waypoints y materiales.
     for i in range(lines.size()):
+        set_source_context(i)
         var tokens: PackedStringArray = tokenize(lines[i])
         if tokens.is_empty():
             continue
@@ -42,22 +105,31 @@ func build(path: String) -> Dictionary:
             "spawn":
                 define_spawn(tokens)
             "waypoint":
-                waypoints.append(vec3_after(tokens, "pos", Vector3.ZERO))
+                define_waypoint(tokens, i + 1)
+            "navlink":
+                pending_navigation_links.append({
+                    "from": string_after(tokens, "from", ""),
+                    "to": string_after(tokens, "to", ""),
+                    "jump": tokens.has("jump"),
+                    "line_index": i,
+                })
             "texture":
                 define_texture(tokens, i + 1)
             "color":
                 define_color(tokens, i + 1)
-            "sky", "fog", "sun", "ambient", "music":
+            "sky", "fog", "sun", "ambient", "music", "postprocess":
                 define_environment(tokens)
             "meta":
                 define_meta(tokens)
+    resolve_navigation_links()
     # Segunda pasada: geometria.
     for i in range(lines.size()):
+        set_source_context(i)
         var tokens: PackedStringArray = tokenize(lines[i])
         if tokens.is_empty():
             continue
         match tokens[0]:
-            "map", "spawn", "waypoint", "texture", "color", "sky", "fog", "sun", "ambient", "music", "meta", "include":
+            "map", "spawn", "waypoint", "navlink", "texture", "color", "sky", "fog", "sun", "ambient", "music", "postprocess", "meta", "include":
                 pass
             "box":
                 build_box(tokens, i + 1)
@@ -89,25 +161,139 @@ func build(path: String) -> Dictionary:
                 build_decal(tokens, i + 1)
             "breakable":
                 build_breakable(tokens, i + 1)
+            "target":
+                build_training_target(tokens)
+            "pickup":
+                build_pickup(tokens, i + 1)
+            "objective":
+                build_objective(tokens, i + 1)
+            "door":
+                build_door(tokens, i + 1)
+            "repeat":
+                build_repeat(tokens, i + 1)
+            "prefab":
+                push_warning("MapBuilder %s: prefab inline requiere include con transform" % source_location(i + 1))
             "zone", "water", "snow":
                 build_zone(tokens, i + 1)
             "trigger":
                 build_trigger(tokens, i + 1)
             _:
-                push_warning("MapBuilder linea %d: comando desconocido '%s'" % [i + 1, tokens[0]])
+                report_map_issue(i + 1, "comando desconocido '%s'" % tokens[0])
+    geometry_count = count_map_complexity()
+    finalize_static_batches()
+    if geometry_count > int(meta.get("max_objects", 1200)):
+        report_map_issue(0, "el mapa genera %d objetos; supera el límite configurado (%d)" % [geometry_count, int(meta.get("max_objects", 1200))])
+    if pickup_count > 100:
+        report_map_issue(0, "%d pickups pueden afectar el rendimiento" % pickup_count)
+    if is_inside_tree():
+        call_deferred("start_navigation_bake")
     return result()
+
+func start_navigation_bake() -> void:
+    if not is_inside_tree() or navigation_bake_started:
+        return
+    navigation_bake_started = true
+    navigation_status = "parseando"
+    navigation_mesh = NavigationMesh.new()
+    navigation_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+    navigation_mesh.geometry_collision_mask = 1
+    navigation_mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
+    navigation_mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE
+    navigation_mesh.cell_size = 0.25
+    navigation_mesh.cell_height = 0.25
+    navigation_mesh.agent_radius = 0.5
+    navigation_mesh.agent_height = 2.0
+    navigation_mesh.agent_max_climb = 0.5
+    navigation_mesh.agent_max_slope = 50.0
+    navigation_region = NavigationRegion3D.new()
+    navigation_region.name = "BakedNavigation"
+    navigation_region.enabled = false
+    navigation_region.navigation_mesh = navigation_mesh
+    add_child(navigation_region)
+    navigation_source = NavigationMeshSourceGeometryData3D.new()
+    var generation: int = navigation_bake_generation
+    NavigationServer3D.parse_source_geometry_data(
+        navigation_mesh,
+        navigation_source,
+        self,
+        Callable(self, "_on_navigation_source_parsed").bind(generation)
+    )
+
+func _on_navigation_source_parsed(generation: int) -> void:
+    if generation != navigation_bake_generation or not is_inside_tree() or navigation_source == null or navigation_mesh == null:
+        return
+    navigation_status = "horneando"
+    NavigationServer3D.bake_from_source_geometry_data_async(
+        navigation_mesh,
+        navigation_source,
+        Callable(self, "_on_navigation_bake_completed").bind(generation)
+    )
+
+func _on_navigation_bake_completed(generation: int) -> void:
+    if generation != navigation_bake_generation or not is_inside_tree() or navigation_mesh == null or navigation_region == null:
+        return
+    navigation_polygon_count = navigation_mesh.get_polygon_count()
+    if navigation_polygon_count <= 0:
+        navigation_status = "sin_superficie"
+        push_warning("MapBuilder %s: el bake de navmesh no produjo polígonos navegables; los bots usarán waypoints" % root_map_path)
+        emit_signal("navigation_bake_finished", false, 0)
+        return
+    navigation_region.navigation_mesh = navigation_mesh
+    navigation_region.enabled = true
+    navigation_status = "lista"
+    emit_signal("navigation_bake_finished", true, navigation_polygon_count)
 
 func result() -> Dictionary:
     return {
         "name": map_name,
         "spawns": spawns,
         "waypoints": waypoints,
+        "navigation_links": navigation_links.duplicate(true),
+        "navigation_status": navigation_status,
+        "navigation_polygon_count": navigation_polygon_count,
         "zones": zones,
+        "objectives": objectives,
         "environment": environment,
         "meta": meta,
+        "diagnostics": diagnostics.duplicate(true),
+        "geometry_count": geometry_count,
+        "pickup_count": pickup_count,
+        "static_batch_count": static_batches_created,
+        "static_batch_sources": static_sources_batched,
+        "static_instanced_sources": static_instanced_sources,
+        "static_merged_batches": static_merged_batches,
         "spawn_position": spawn_position,
         "spawn_yaw_deg": spawn_yaw_deg,
     }
+
+func define_waypoint(tokens: PackedStringArray, line_no: int) -> void:
+    var waypoint_index: int = waypoints.size()
+    var waypoint_id: String = string_after(tokens, "id", "")
+    if waypoint_id.is_empty():
+        waypoint_id = "__waypoint_%d" % waypoint_index
+    elif waypoint_ids.has(waypoint_id):
+        report_map_issue(line_no, "id de waypoint duplicado '%s'" % waypoint_id, "error")
+    else:
+        waypoint_ids[waypoint_id] = waypoint_index
+    waypoints.append(vec3_after(tokens, "pos", Vector3.ZERO))
+
+func resolve_navigation_links() -> void:
+    navigation_links.clear()
+    for pending in pending_navigation_links:
+        var line_index: int = int(pending.get("line_index", 0))
+        set_source_context(line_index)
+        var from_id: String = str(pending.get("from", ""))
+        var to_id: String = str(pending.get("to", ""))
+        if not waypoint_ids.has(from_id) or not waypoint_ids.has(to_id):
+            report_map_issue(line_index + 1, "navlink refiere a un id de waypoint inexistente", "error")
+            continue
+        var from_index: int = int(waypoint_ids[from_id])
+        var to_index: int = int(waypoint_ids[to_id])
+        if from_index == to_index:
+            report_map_issue(line_index + 1, "navlink no puede conectar un waypoint consigo mismo", "error")
+            continue
+        navigation_links.append({"from": from_index, "to": to_index, "jump": bool(pending.get("jump", false))})
+    pending_navigation_links.clear()
 
 func define_spawn(tokens: PackedStringArray) -> void:
     # spawn team A pos x y z yaw grados   (tambien vale spawn A pos ...)
@@ -135,31 +321,46 @@ func define_spawn(tokens: PackedStringArray) -> void:
 # ---------- Include, ambiente y meta ----------
 
 func expand_includes(path: String, stack: Array) -> PackedStringArray:
-    # include "materials/comunes.txt" pega las lineas de otro archivo
-    # en ese punto. La ruta se busca desde res:// y, si no, relativa
-    # a la carpeta del archivo que incluye. Los prefabs con pos/rot
-    # llegan en la 1.4: de momento avisan y se saltan.
+    # Las líneas expandidas conservan el archivo y la línea reales del include.
     if path in stack:
-        push_warning("MapBuilder: include circular en " + path)
+        push_warning("MapBuilder %s: include circular" % path)
         return PackedStringArray()
     var file := FileAccess.open(path, FileAccess.READ)
     if file == null:
+        push_warning("MapBuilder %s: no puedo abrir el archivo" % path)
         return PackedStringArray()
     var result := PackedStringArray()
-    for line in file.get_as_text().split("\n"):
+    var file_lines: PackedStringArray = file.get_as_text().split("\n")
+    for source_index in range(file_lines.size()):
+        var line: String = file_lines[source_index]
         var tokens: PackedStringArray = tokenize(line)
-        if tokens.size() > 1 and tokens[0] == "include":
-            if tokens.has("pos"):
-                push_warning("MapBuilder: include con pos (prefab) aun no soportado: " + line.strip_edges())
-                continue
+        if tokens.size() > 1 and tokens[0] in ["include", "prefab"]:
             var inc_path: String = resolve_include(tokens[1], path)
             if inc_path == "":
-                push_warning("MapBuilder: no encuentro el include " + tokens[1])
+                push_warning("MapBuilder %s:%d: no encuentro el include/prefab %s" % [path, source_index + 1, tokens[1]])
                 continue
-            result.append_array(expand_includes(inc_path, stack + [path]))
+            var included: PackedStringArray = expand_includes(inc_path, stack + [path])
+            if tokens.has("pos") or tokens.has("rot"):
+                var offset: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
+                var rotation: Vector3 = vec3_after(tokens, "rot", Vector3.ZERO)
+                included = transform_prefab_lines(included, offset, rotation)
+            result.append_array(included)
         else:
             result.append(line)
+            source_paths.append(path)
+            source_line_numbers.append(source_index + 1)
     return result
+
+func set_source_context(expanded_index: int) -> void:
+    if expanded_index >= 0 and expanded_index < source_paths.size():
+        active_source_path = source_paths[expanded_index]
+        active_source_line = source_line_numbers[expanded_index]
+    else:
+        active_source_path = "<map>"
+        active_source_line = expanded_index + 1
+
+func source_location(_expanded_line: int = 0) -> String:
+    return "%s:%d" % [active_source_path, active_source_line]
 
 func resolve_include(inc: String, from_path: String) -> String:
     var candidates: Array[String] = []
@@ -200,6 +401,13 @@ func define_environment(tokens: PackedStringArray) -> void:
             if tokens.size() > 1:
                 environment["music"] = tokens[1]
                 environment["music_volume"] = float_after(tokens, "volume", -16.0)
+        "postprocess":
+            # postprocess exposure 1.0 glow 1 glow_intensity 0.55 glow_strength 0.85 glow_bloom 0.08
+            environment["tonemap_exposure"] = clampf(float_after(tokens, "exposure", 1.0), 0.1, 4.0)
+            environment["glow_enabled"] = float_after(tokens, "glow", 1.0) > 0.5
+            environment["glow_intensity"] = clampf(float_after(tokens, "glow_intensity", 0.55), 0.0, 2.0)
+            environment["glow_strength"] = clampf(float_after(tokens, "glow_strength", 0.85), 0.0, 2.0)
+            environment["glow_bloom"] = clampf(float_after(tokens, "glow_bloom", 0.08), 0.0, 1.0)
 
 func define_meta(tokens: PackedStringArray) -> void:
     # meta author "Tu nombre" / meta description "..." / meta players 4-12
@@ -211,7 +419,7 @@ func _process(delta: float) -> void:
         return
     flicker_time += delta
     for entry in flicker_lights:
-        var light := entry["light"] as OmniLight3D
+        var light := entry["light"] as Light3D
         if light == null or not light.visible:
             continue
         var t: float = flicker_time * float(entry["speed"]) + float(entry["phase"])
@@ -224,7 +432,7 @@ func _process(delta: float) -> void:
 
 func define_texture(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 3:
-        push_warning("MapBuilder linea %d: texture necesita nombre y ruta" % line_no)
+        push_warning("MapBuilder %s: texture necesita nombre y ruta" % source_location(line_no))
         return
     var path: String = tokens[2]
     if not path.begins_with("res://"):
@@ -232,7 +440,7 @@ func define_texture(tokens: PackedStringArray, line_no: int) -> void:
     var mat := StandardMaterial3D.new()
     var tex: Texture2D = load(path) as Texture2D
     if tex == null:
-        push_warning("MapBuilder linea %d: no existe la textura %s" % [line_no, path])
+        report_map_issue(line_no, "no existe la textura %s" % path)
         mat.albedo_color = Color(1.0, 0.0, 1.0)
     else:
         mat.albedo_texture = tex
@@ -242,6 +450,9 @@ func define_texture(tokens: PackedStringArray, line_no: int) -> void:
     mat.uv1_scale = Vector3(uv.x, uv.y, 1.0)
     mat.roughness = float_after(tokens, "rough", 0.85)
     mat.metallic = float_after(tokens, "metal", 0.0)
+    var surface: String = string_after(tokens, "surface", "default")
+    mat.set_meta("surface", surface)
+    mat.set_meta("penetration_resistance", maxf(0.0, float_after(tokens, "resistance", 1.0)))
     var tex_alpha: float = float_after(tokens, "alpha", 1.0)
     if tex_alpha < 1.0:
         mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -250,7 +461,7 @@ func define_texture(tokens: PackedStringArray, line_no: int) -> void:
 
 func define_color(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 5:
-        push_warning("MapBuilder linea %d: color necesita nombre y r g b" % line_no)
+        push_warning("MapBuilder %s: color necesita nombre y r g b" % source_location(line_no))
         return
     var alpha: float = float_after(tokens, "alpha", 1.0)
     var color := Color(tokens[2].to_float(), tokens[3].to_float(), tokens[4].to_float(), alpha)
@@ -260,17 +471,20 @@ func define_color(tokens: PackedStringArray, line_no: int) -> void:
         mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     mat.roughness = float_after(tokens, "rough", 0.8)
     mat.metallic = float_after(tokens, "metal", 0.0)
+    mat.set_meta("surface", string_after(tokens, "surface", "default"))
+    mat.set_meta("penetration_resistance", maxf(0.0, float_after(tokens, "resistance", 1.0)))
     var glow: float = float_after(tokens, "glow", 0.0)
     if glow > 0.0:
         mat.emission_enabled = true
         mat.emission = color
         mat.emission_energy_multiplier = glow
+        mat.set_meta("glow_range", maxf(0.0, float_after(tokens, "glow_range", 4.0)))
     materials[tokens[1]] = {"material": mat, "uv": Vector2.ONE, "uvrot": 0.0}
 
 func material_info(mat_name: String, line_no: int) -> Dictionary:
     if materials.has(mat_name):
         return materials[mat_name]
-    push_warning("MapBuilder linea %d: material '%s' no definido, uso magenta" % [line_no, mat_name])
+    report_map_issue(line_no, "material '%s' no definido, uso magenta" % mat_name)
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(1.0, 0.0, 1.0)
     var info := {"material": mat, "uv": Vector2.ONE, "uvrot": 0.0}
@@ -342,7 +556,7 @@ func parse_uv_options(tokens: PackedStringArray, mat_name: String, line_no: int)
             if options.has(face):
                 options[face] = Vector3(sx2, sy2, rot2)
             else:
-                push_warning("MapBuilder linea %d: cara UV desconocida '%s'" % [line_no, face])
+                report_map_issue(line_no, "cara UV desconocida '%s'" % face)
     return options
 
 func transform_uv(uv: Vector2, opt: Vector3) -> Vector2:
@@ -453,18 +667,20 @@ func make_wedge_mesh(size: Vector3, uv_options: Dictionary) -> ArrayMesh:
 
 func build_box(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: box necesita material" % line_no)
+        push_warning("MapBuilder %s: box necesita material" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var size: Vector3 = vec3_after(tokens, "size", Vector3.ONE)
     var rot_deg: Vector3 = vec3_after(tokens, "rot", Vector3.ZERO)
     var uv_options: Dictionary = parse_uv_options(tokens, tokens[1], line_no)
     var mesh: ArrayMesh = make_box_mesh(size, uv_options)
-    register_name(tokens, add_box_to(self, pos, size, material_for_uv(tokens[1], line_no), rot_deg, not tokens.has("nocollide"), mesh))
+    var node := add_box_to(self, pos, size, material_for_uv(tokens[1], line_no), rot_deg, not tokens.has("nocollide"), mesh)
+    register_name(tokens, node)
+    register_static_batch_candidate(tokens, node)
 
 func build_wedge(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: wedge necesita material" % line_no)
+        push_warning("MapBuilder %s: wedge necesita material" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var size: Vector3 = vec3_after(tokens, "size", Vector3.ONE)
@@ -490,13 +706,15 @@ func build_wedge(tokens: PackedStringArray, line_no: int) -> void:
     instance.mesh = make_wedge_mesh(size, uv_options)
     instance.material_override = material_for_uv(tokens[1], line_no)
     root_node.add_child(instance)
+    add_local_glow(root_node, instance.material_override)
     register_name(tokens, root_node)
+    register_static_batch_candidate(tokens, root_node)
 
 # Escalera de peldaños macizos: sube hacia -z, como la cuna.
 # pos es el centro de todo el bloque, size el total, steps los peldaños.
 func build_stairs(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: stairs necesita material" % line_no)
+        push_warning("MapBuilder %s: stairs necesita material" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var size: Vector3 = vec3_after(tokens, "size", Vector3(3, 3, 6))
@@ -515,10 +733,11 @@ func build_stairs(tokens: PackedStringArray, line_no: int) -> void:
         var step_pos := Vector3(0.0, -size.y * 0.5 + height * 0.5, size.z * 0.5 - depth * (float(i) + 0.5))
         var mesh: ArrayMesh = make_box_mesh(step_size, uv_options)
         add_box_to(parent, step_pos, step_size, material_for_uv(tokens[1], line_no), Vector3.ZERO, not tokens.has("nocollide"), mesh)
+    register_static_batch_candidate(tokens, parent)
 
 func build_cylinder(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: cylinder necesita material" % line_no)
+        push_warning("MapBuilder %s: cylinder necesita material" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var radius: float = float_after(tokens, "radius", 0.5)
@@ -551,13 +770,15 @@ func build_cylinder(tokens: PackedStringArray, line_no: int) -> void:
     instance.mesh = mesh
     instance.material_override = get_material(tokens[1], line_no)
     root_node.add_child(instance)
+    add_local_glow(root_node, instance.material_override)
     register_name(tokens, root_node)
+    register_static_batch_candidate(tokens, root_node)
 
 
 func build_sphere(tokens: PackedStringArray, line_no: int) -> void:
     # sphere material pos x y z radius 2 rot x y z sides 16
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: sphere necesita material" % line_no)
+        push_warning("MapBuilder %s: sphere necesita material" % source_location(line_no))
         return
     var radius: float = float_after(tokens, "radius", 1.0)
     var root_node: Node3D
@@ -585,12 +806,14 @@ func build_sphere(tokens: PackedStringArray, line_no: int) -> void:
     instance.mesh = mesh
     instance.material_override = get_material(tokens[1], line_no)
     root_node.add_child(instance)
+    add_local_glow(root_node, instance.material_override)
     register_name(tokens, root_node)
+    register_static_batch_candidate(tokens, root_node)
 
 func build_cone(tokens: PackedStringArray, line_no: int) -> void:
     # cone material pos x y z radius 5 height 4 rot x y z sides 14
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: cone necesita material" % line_no)
+        push_warning("MapBuilder %s: cone necesita material" % source_location(line_no))
         return
     var radius: float = float_after(tokens, "radius", 1.0)
     var height: float = float_after(tokens, "height", 2.0)
@@ -625,7 +848,9 @@ func build_cone(tokens: PackedStringArray, line_no: int) -> void:
     instance.mesh = mesh
     instance.material_override = get_material(tokens[1], line_no)
     root_node.add_child(instance)
+    add_local_glow(root_node, instance.material_override)
     register_name(tokens, root_node)
+    register_static_batch_candidate(tokens, root_node)
 
 func build_clip(tokens: PackedStringArray, _line_no: int, bullets_only: bool) -> void:
     # clip pos x y z size x y z rot x y z: muro invisible que bloquea todo.
@@ -645,7 +870,7 @@ func build_clip(tokens: PackedStringArray, _line_no: int, bullets_only: bool) ->
 
 func build_sign(tokens: PackedStringArray, line_no: int) -> void:
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: sign necesita texto entre comillas" % line_no)
+        push_warning("MapBuilder %s: sign necesita texto entre comillas" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var yaw_deg: float = float_after(tokens, "yaw", 0.0)
@@ -722,36 +947,188 @@ func add_box_to(parent: Node, pos: Vector3, size: Vector3, mat: Material, rot_de
         instance.mesh = mesh
     instance.material_override = mat
     root_node.add_child(instance)
+    add_local_glow(root_node, mat)
     return root_node
 
 
 # ---------- Luces, particulas, sonido, decals, rompibles, zonas, triggers ----------
 
+func report_map_issue(line_no: int, message: String, severity: String = "warning") -> void:
+    var global_issue: bool = line_no <= 0
+    var source_path: String = root_map_path if global_issue else active_source_path
+    var source_line: int = 0 if global_issue else (active_source_line if active_source_line > 0 else line_no)
+    var entry := {"path": source_path, "line": source_line, "message": message, "severity": severity}
+    diagnostics.append(entry)
+    var text: String = "%s%s: %s" % [entry["path"], " (global)" if global_issue else ":%d" % int(entry["line"]), message]
+    if severity == "error":
+        push_error(text)
+    else:
+        push_warning(text)
+
+func count_map_complexity() -> int:
+    var count: int = find_children("*", "MeshInstance3D", true, false).size()
+    count += find_children("*", "OmniLight3D", true, false).size()
+    count += find_children("*", "SpotLight3D", true, false).size()
+    count += find_children("*", "GPUParticles3D", true, false).size()
+    for body in find_children("*", "StaticBody3D", true, false):
+        var mesh_children: Array[Node] = body.find_children("*", "MeshInstance3D", true, false)
+        if mesh_children.is_empty():
+            count += 1
+    return count
+
+func add_local_glow(parent: Node3D, mat: Material) -> void:
+    var standard := mat as StandardMaterial3D
+    if standard == null or not standard.emission_enabled or float(standard.get_meta("glow_range", 0.0)) <= 0.0:
+        return
+    var light := OmniLight3D.new()
+    light.light_color = standard.emission
+    light.light_energy = minf(1.5, standard.emission_energy_multiplier * 0.22)
+    light.omni_range = float(standard.get_meta("glow_range", 4.0))
+    light.shadow_enabled = false
+    parent.add_child(light)
+
+func register_static_batch_candidate(tokens: PackedStringArray, root_node: Node3D) -> void:
+    if tokens.is_empty() or tokens[0] not in ["box", "wedge", "stairs", "cylinder", "sphere", "cone"] or string_after(tokens, "name", "") != "":
+        return
+    var visuals: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
+    for visual_node in visuals:
+        var visual := visual_node as MeshInstance3D
+        var material := visual.material_override as StandardMaterial3D
+        if visual.mesh == null or material == null or material.emission_enabled or material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            continue
+        if visual.mesh.get_surface_count() == 0:
+            continue
+        var transform := static_batch_local_transform(visual)
+        var arrays: Array = visual.mesh.surface_get_arrays(0)
+        var chunk := static_batch_chunk_key(transform.origin)
+        var signature := "%d:%s:%s:%s" % [material.get_instance_id(), str(arrays[Mesh.ARRAY_VERTEX]), str(arrays[Mesh.ARRAY_TEX_UV]), chunk]
+        static_batch_candidates.append({
+            "visual": visual,
+            "mesh": visual.mesh,
+            "material": material,
+            "transform": transform,
+            "signature": signature,
+            "group": "%d:%s" % [material.get_instance_id(), chunk],
+        })
+
+func static_batch_local_transform(visual: Node3D) -> Transform3D:
+    var result := visual.transform
+    var current: Node = visual.get_parent()
+    while current != null and current != self:
+        var current_3d := current as Node3D
+        if current_3d == null:
+            break
+        result = current_3d.transform * result
+        current = current_3d.get_parent()
+    return result
+
+func static_batch_chunk_key(origin: Vector3) -> String:
+    return "%d:%d:%d" % [floori(origin.x / 24.0), floori(origin.y / 12.0), floori(origin.z / 24.0)]
+
+func finalize_static_batches() -> void:
+    var groups: Dictionary = {}
+    for candidate in static_batch_candidates:
+        var group_key := str(candidate["group"])
+        if not groups.has(group_key):
+            groups[group_key] = []
+        groups[group_key].append(candidate)
+    for group_value in groups.values():
+        var by_signature: Dictionary = {}
+        for candidate in group_value:
+            var signature := str(candidate["signature"])
+            if not by_signature.has(signature):
+                by_signature[signature] = []
+            by_signature[signature].append(candidate)
+        var remaining: Array[Dictionary] = []
+        for signature in by_signature:
+            var identical: Array = by_signature[signature]
+            if identical.size() >= 2 and create_static_multimesh_batch(identical):
+                continue
+            remaining.append_array(identical)
+        if remaining.size() >= 2:
+            create_static_merged_batch(remaining)
+
+func create_static_multimesh_batch(candidates: Array) -> bool:
+    var source_mesh := candidates[0]["mesh"] as Mesh
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = source_mesh
+    batch.instance_count = candidates.size()
+    for index in range(candidates.size()):
+        batch.set_instance_transform(index, candidates[index]["transform"])
+    var instance := MultiMeshInstance3D.new()
+    instance.name = "StaticInstances_%d" % static_batches_created
+    instance.multimesh = batch
+    instance.material_override = candidates[0]["material"]
+    add_child(instance)
+    for candidate in candidates:
+        (candidate["visual"] as MeshInstance3D).visible = false
+    static_batches_created += 1
+    static_sources_batched += candidates.size()
+    static_instanced_sources += candidates.size()
+    return true
+
+func create_static_merged_batch(candidates: Array[Dictionary]) -> bool:
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for candidate in candidates:
+        var source_mesh := candidate["mesh"] as Mesh
+        for surface_index in range(source_mesh.get_surface_count()):
+            surface.append_from(source_mesh, surface_index, candidate["transform"])
+    surface.set_material(candidates[0]["material"])
+    var combined := surface.commit()
+    if combined == null or combined.get_surface_count() == 0:
+        return false
+    var instance := MeshInstance3D.new()
+    instance.name = "StaticBatch_%d" % static_batches_created
+    instance.mesh = combined
+    instance.material_override = candidates[0]["material"]
+    add_child(instance)
+    for candidate in candidates:
+        (candidate["visual"] as MeshInstance3D).visible = false
+    static_batches_created += 1
+    static_sources_batched += candidates.size()
+    static_merged_batches += 1
+    return true
+
 func register_name(tokens: PackedStringArray, node: Node3D) -> void:
     var obj_name: String = string_after(tokens, "name", "")
     if obj_name != "":
+        if named_objects.has(obj_name):
+            report_map_issue(0, "nombre de objeto duplicado '%s'" % obj_name)
         node.name = obj_name
         named_objects[obj_name] = node
 
-func build_light(tokens: PackedStringArray, _line_no: int) -> void:
-    # light pos x y z color r g b intensity 1.5 range 8 shadow 1 name farola
-    var light := OmniLight3D.new()
+func build_light(tokens: PackedStringArray, line_no: int) -> void:
+    # light pos ... type omni|spot; spot usa direction y angle.
+    var light: Light3D
+    var light_type: String = string_after(tokens, "type", "omni")
+    if light_type == "spot":
+        var spot := SpotLight3D.new()
+        spot.spot_angle = clampf(float_after(tokens, "angle", 35.0), 1.0, 89.0)
+        spot.spot_range = maxf(0.1, float_after(tokens, "range", 8.0))
+        light = spot
+    elif light_type == "omni":
+        var omni := OmniLight3D.new()
+        omni.omni_range = maxf(0.1, float_after(tokens, "range", float_after(tokens, "radius", 8.0)))
+        light = omni
+    else:
+        report_map_issue(line_no, "tipo de luz desconocido '%s'" % light_type)
+        return
     light.position = vec3_after(tokens, "pos", Vector3.ZERO)
     var col: Vector3 = vec3_after(tokens, "color", Vector3(1.0, 0.9, 0.75))
     light.light_color = Color(col.x, col.y, col.z)
     light.light_energy = float_after(tokens, "intensity", 1.2)
-    light.omni_range = float_after(tokens, "range", float_after(tokens, "radius", 8.0))
     light.shadow_enabled = float_after(tokens, "shadow", 0.0) > 0.5
+    if light is SpotLight3D:
+        var direction: Vector3 = vec3_after(tokens, "direction", Vector3(0.0, -1.0, 0.0)).normalized()
+        if direction.length() > 0.001:
+            (light as SpotLight3D).look_at((light as SpotLight3D).position + direction, Vector3.UP)
     add_child(light)
     register_name(tokens, light)
     var flicker: float = float_after(tokens, "flicker", 0.0)
     if flicker > 0.0:
-        flicker_lights.append({
-            "light": light, "base": light.light_energy,
-            "amount": clampf(flicker, 0.0, 1.0),
-            "speed": float_after(tokens, "flicker_speed", 9.0),
-            "phase": randf() * 100.0,
-        })
+        flicker_lights.append({"light": light, "base": light.light_energy, "amount": clampf(flicker, 0.0, 1.0), "speed": float_after(tokens, "flicker_speed", 9.0), "phase": randf() * 100.0})
 
 func build_particle(tokens: PackedStringArray, _line_no: int) -> void:
     # particle pos x y z type snow|smoke|spark|confetti count 200 rate 40
@@ -832,7 +1209,7 @@ func build_sound(tokens: PackedStringArray, line_no: int) -> void:
     # sound pos x y z file assets/sounds/jingle.wav loop 1 volume -12 range 25
     var path: String = string_after(tokens, "file", "")
     if path == "":
-        push_warning("MapBuilder linea %d: sound necesita file ruta" % line_no)
+        push_warning("MapBuilder %s: sound necesita file ruta" % source_location(line_no))
         return
     var stream: AudioStream = Sounds.stream_for(path)
     if stream == null:
@@ -858,7 +1235,7 @@ func build_decal(tokens: PackedStringArray, line_no: int) -> void:
     # La pegatina se proyecta a lo largo de su eje -Y local: para una
     # pared que mira a +z usa rot 90 0 0, para el suelo rot 0 0 0.
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: decal necesita material" % line_no)
+        push_warning("MapBuilder %s: decal necesita material" % source_location(line_no))
         return
     var info: Dictionary = material_info(tokens[1], line_no)
     var decal := Decal.new()
@@ -879,7 +1256,7 @@ func build_decal(tokens: PackedStringArray, line_no: int) -> void:
 func build_breakable(tokens: PackedStringArray, line_no: int) -> void:
     # breakable material pos x y z size x y z rot x y z health 40 color r g b
     if tokens.size() < 2:
-        push_warning("MapBuilder linea %d: breakable necesita material" % line_no)
+        push_warning("MapBuilder %s: breakable necesita material" % source_location(line_no))
         return
     var pos: Vector3 = vec3_after(tokens, "pos", Vector3.ZERO)
     var size: Vector3 = vec3_after(tokens, "size", Vector3.ONE)
@@ -900,11 +1277,180 @@ func build_breakable(tokens: PackedStringArray, line_no: int) -> void:
     instance.mesh = make_box_mesh(size, uv_options)
     instance.material_override = material_for_uv(tokens[1], line_no)
     body.add_child(instance)
+    add_local_glow(body, instance.material_override)
     add_child(body)
     body.set("health", float_after(tokens, "health", 40.0))
     var col: Vector3 = vec3_after(tokens, "color", Vector3(1.0, 0.45, 0.15))
     body.set("confetti_color", Color(col.x, col.y, col.z))
     register_name(tokens, body)
+
+func build_training_target(tokens: PackedStringArray) -> void:
+    var target := StaticBody3D.new()
+    target.set_script(TrainingTargetScript)
+    target.position = vec3_after(tokens, "pos", Vector3.ZERO)
+    target.rotation_degrees = vec3_after(tokens, "rot", Vector3.ZERO)
+    target.call(
+        "configure",
+        float_after(tokens, "health", 500.0),
+        float_after(tokens, "reset", 2.0),
+        string_after(tokens, "label", "DIANA"),
+        vec3_after(tokens, "size", Vector3(1.2, 1.8, 0.2))
+    )
+    add_child(target)
+    register_name(tokens, target)
+
+func build_pickup(tokens: PackedStringArray, line_no: int) -> void:
+    if tokens.size() < 2 or tokens[1] not in ["health", "ammo"]:
+        push_warning("MapBuilder %s: pickup debe ser health o ammo" % source_location(line_no))
+        return
+    var pickup_type: String = tokens[1]
+    var area := Area3D.new()
+    area.name = "Pickup_%s_%d" % [pickup_type, pickup_count]
+    area.collision_layer = 0
+    area.collision_mask = 2 | 4
+    area.position = vec3_after(tokens, "pos", Vector3.ZERO)
+    var shape := CollisionShape3D.new()
+    var sphere := SphereShape3D.new()
+    sphere.radius = 0.72
+    shape.shape = sphere
+    area.add_child(shape)
+    var visual := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.34
+    mesh.height = 0.68
+    visual.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.22, 0.95, 0.62) if pickup_type == "health" else Color(1.0, 0.72, 0.22)
+    mat.emission_enabled = true
+    mat.emission = mat.albedo_color
+    mat.emission_energy_multiplier = 1.2
+    visual.material_override = mat
+    visual.position.y = 0.35
+    area.add_child(visual)
+    add_child(area)
+    pickup_count += 1
+    area.body_entered.connect(_on_pickup_body_entered.bind(area, visual, pickup_type, maxf(0.0, float_after(tokens, "respawn", 15.0))))
+    register_name(tokens, area)
+
+func _on_pickup_body_entered(body: Node3D, area: Area3D, visual: MeshInstance3D, pickup_type: String, respawn_time: float) -> void:
+    if pickup_type == "health" and body.has_method("heal"):
+        body.call("heal", 40.0)
+    elif pickup_type == "ammo" and body.has_method("refill_ammo"):
+        body.call("refill_ammo")
+    else:
+        return
+    area.set_deferred("monitoring", false)
+    visual.visible = false
+    if respawn_time <= 0.0:
+        return
+    var timer := Timer.new()
+    timer.one_shot = true
+    timer.wait_time = respawn_time
+    area.add_child(timer)
+    timer.timeout.connect(func() -> void:
+        if is_instance_valid(area) and is_instance_valid(visual):
+            visual.visible = true
+            area.set_deferred("monitoring", true)
+        timer.queue_free()
+    )
+    timer.start()
+
+func build_objective(tokens: PackedStringArray, line_no: int) -> void:
+    if tokens.size() < 2 or tokens[1] not in ["hill", "dom"]:
+        push_warning("MapBuilder %s: objective debe ser hill o dom" % source_location(line_no))
+        return
+    var objective := Area3D.new()
+    objective.set_script(ObjectiveScript)
+    objective.objective_type = tokens[1]
+    objective.objective_name = string_after(tokens, "name", tokens[1].to_upper())
+    objective.position = vec3_after(tokens, "pos", Vector3.ZERO)
+    objective.owner_team = string_after(tokens, "team", "")
+    objective.score_period = maxf(1.0, float_after(tokens, "score_time", 5.0))
+    var radius: float = maxf(1.0, float_after(tokens, "radius", 5.0))
+    var shape := CollisionShape3D.new()
+    var cylinder := CylinderShape3D.new()
+    cylinder.radius = radius
+    cylinder.height = maxf(2.0, float_after(tokens, "height", 2.8))
+    shape.shape = cylinder
+    objective.add_child(shape)
+    add_child(objective)
+    objectives.append(objective)
+    register_name(tokens, objective)
+
+func build_door(tokens: PackedStringArray, line_no: int) -> void:
+    if tokens.size() < 2:
+        push_warning("MapBuilder %s: door necesita material" % source_location(line_no))
+        return
+    var mat: Material = get_material(tokens[1], line_no)
+    var door := add_box_to(self, vec3_after(tokens, "pos", Vector3.ZERO), vec3_after(tokens, "size", Vector3(1.0, 2.2, 0.2)), mat, vec3_after(tokens, "rot", Vector3.ZERO), true)
+    door.set_script(DoorScript)
+    door.door_label = string_after(tokens, "label", "Puerta")
+    register_name(tokens, door)
+
+func build_repeat(tokens: PackedStringArray, line_no: int) -> void:
+    # repeat N step dx dy dz <comando de geometría y sus argumentos>
+    if tokens.size() < 9 or not tokens[1].is_valid_int():
+        push_warning("MapBuilder %s: sintaxis repeat N step dx dy dz comando ..." % source_location(line_no))
+        return
+    var count: int = clampi(tokens[1].to_int(), 1, 256)
+    var command_index: int = -1
+    for candidate in ["box", "wedge", "stairs", "cylinder", "sphere", "cone", "breakable"]:
+        var found: int = tokens.find(candidate, 2)
+        if found != -1 and (command_index == -1 or found < command_index):
+            command_index = found
+    if command_index == -1:
+        push_warning("MapBuilder %s: repeat requiere un comando geométrico" % source_location(line_no))
+        return
+    var step_index: int = tokens.find("step")
+    if step_index == -1 or step_index + 3 >= command_index:
+        push_warning("MapBuilder %s: repeat requiere step dx dy dz" % source_location(line_no))
+        return
+    var step := Vector3(tokens[step_index + 1].to_float(), tokens[step_index + 2].to_float(), tokens[step_index + 3].to_float())
+    var shape_tokens := tokens.slice(command_index)
+    for i in range(count):
+        var copy_tokens: PackedStringArray = shape_tokens.duplicate()
+        var pos_index: int = copy_tokens.find("pos")
+        if pos_index == -1 or pos_index + 3 >= copy_tokens.size():
+            push_warning("MapBuilder %s: repeat command debe declarar pos" % source_location(line_no))
+            return
+        var pos := Vector3(copy_tokens[pos_index + 1].to_float(), copy_tokens[pos_index + 2].to_float(), copy_tokens[pos_index + 3].to_float()) + step * float(i)
+        copy_tokens[pos_index + 1] = str(pos.x)
+        copy_tokens[pos_index + 2] = str(pos.y)
+        copy_tokens[pos_index + 3] = str(pos.z)
+        build_geometry_command(copy_tokens, line_no)
+
+func build_geometry_command(tokens: PackedStringArray, line_no: int) -> void:
+    match tokens[0]:
+        "box": build_box(tokens, line_no)
+        "wedge": build_wedge(tokens, line_no)
+        "stairs": build_stairs(tokens, line_no)
+        "cylinder": build_cylinder(tokens, line_no)
+        "sphere": build_sphere(tokens, line_no)
+        "cone": build_cone(tokens, line_no)
+        "breakable": build_breakable(tokens, line_no)
+
+func transform_prefab_lines(lines: PackedStringArray, offset: Vector3, rotation: Vector3) -> PackedStringArray:
+    var output := PackedStringArray()
+    for line in lines:
+        var tokens: PackedStringArray = tokenize(line)
+        if tokens.size() > 0 and tokens[0] in ["box", "wedge", "stairs", "cylinder", "sphere", "cone", "clip", "bulletclip", "sign", "ladder", "light", "particle", "sound", "decal", "breakable", "zone", "water", "snow", "pickup", "objective", "door", "spawn", "waypoint"]:
+            var pos_index: int = tokens.find("pos")
+            if pos_index != -1 and pos_index + 3 < tokens.size():
+                var pos := Vector3(tokens[pos_index + 1].to_float(), tokens[pos_index + 2].to_float(), tokens[pos_index + 3].to_float())
+                pos = Basis.from_euler(Vector3(deg_to_rad(rotation.x), deg_to_rad(rotation.y), deg_to_rad(rotation.z))) * pos + offset
+                tokens[pos_index + 1] = str(pos.x)
+                tokens[pos_index + 2] = str(pos.y)
+                tokens[pos_index + 3] = str(pos.z)
+                var rot_index: int = tokens.find("rot")
+                if rot_index != -1 and rot_index + 3 < tokens.size():
+                    tokens[rot_index + 1] = str(tokens[rot_index + 1].to_float() + rotation.x)
+                    tokens[rot_index + 2] = str(tokens[rot_index + 2].to_float() + rotation.y)
+                    tokens[rot_index + 3] = str(tokens[rot_index + 3].to_float() + rotation.z)
+        var serialized := PackedStringArray()
+        for token in tokens:
+            serialized.append("\"" + token + "\"" if token.contains(" ") else token)
+        output.append(" ".join(serialized))
+    return output
 
 func build_zone(tokens: PackedStringArray, _line_no: int) -> void:
     # zone snow|water pos x y z size x y z slow 0.55
@@ -929,7 +1475,7 @@ func build_trigger(tokens: PackedStringArray, line_no: int) -> void:
     #          light:nombre:on|off|toggle | heal:50 | ammo | sound:ruta
     var event: String = string_after(tokens, "on_enter", "")
     if event == "":
-        push_warning("MapBuilder linea %d: trigger necesita on_enter \"evento\"" % line_no)
+        push_warning("MapBuilder %s: trigger necesita on_enter \"evento\"" % source_location(line_no))
         return
     var area := Area3D.new()
     area.collision_layer = 0
@@ -988,6 +1534,9 @@ func run_event(event: String, body: Node3D) -> void:
         "sound":
             if parts.size() > 1:
                 Sounds.play_3d(self, parts[1], body.global_position, -6.0)
+        "kill", "damage":
+            if body.has_method("die"):
+                body.call("die", "", "Entorno")
 
 # ---------- Parseo ----------
 

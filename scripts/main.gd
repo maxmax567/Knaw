@@ -8,6 +8,8 @@ const BotScript := preload("res://scripts/bot.gd")
 const MapBuilderScript := preload("res://scripts/map_builder.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const ProfileStoreScript := preload("res://scripts/profile_store.gd")
+const LoadoutCatalog := preload("res://scripts/loadout_catalog.gd")
 
 const BOT_NAMES := ["Vex", "Rook", "Juno", "Kade", "Mira", "Onyx", "Sable", "Talon", "Iris", "Drex", "Nova", "Havoc", "Lyra", "Cinder"]
 
@@ -16,9 +18,25 @@ var world_root: Node3D
 var player: CharacterBody3D
 var score_a := 0
 var score_b := 0
+var map_builder: Node3D
+var environment_root: Node3D
+var active_map_path := ""
+var active_weapon_path := ""
+var active_team := "A"
+var active_bot_count := 0
+var active_difficulty := 1
+var active_attachments: Array = []
+var active_loadout: Dictionary = {}
+var active_game_mode := "classic"
+var gun_game_order: Array[String] = []
+var gun_game_index := 0
+var gun_game_finished := false
+var profile_store
 
 func _ready() -> void:
     randomize()
+    profile_store = ProfileStoreScript.new()
+    profile_store.load_profile()
     show_menu()
 
 func show_menu() -> void:
@@ -38,10 +56,28 @@ func clear_world() -> void:
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey:
         var key_event := event as InputEventKey
-        if key_event.pressed and not key_event.echo and key_event.keycode == KEY_M and world_root != null:
-            show_menu()
+        if key_event.pressed and not key_event.echo and world_root != null:
+            if key_event.keycode == KEY_M:
+                show_menu()
+            elif key_event.keycode == KEY_F6:
+                reload_current_content()
 
-func _on_start_game(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array = []) -> void:
+func _on_start_game(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array = [], loadout: Dictionary = {}, game_mode: String = "classic") -> void:
+    active_map_path = map_path
+    active_weapon_path = weapon_path
+    active_team = team
+    active_bot_count = bot_count
+    active_difficulty = difficulty
+    active_attachments = attachments.duplicate()
+    active_loadout = loadout.duplicate(true)
+    active_loadout["primary_path"] = str(active_loadout.get("primary_path", weapon_path))
+    active_loadout["secondary_path"] = str(active_loadout.get("secondary_path", "res://weapons/mp5.gmdl"))
+    active_game_mode = "gun_game" if game_mode == "gun_game" else "classic"
+    gun_game_order.clear()
+    for entry in LoadoutCatalog.WEAPONS:
+        gun_game_order.append(str(entry["path"]))
+    gun_game_index = maxi(0, gun_game_order.find(weapon_path))
+    gun_game_finished = false
     if menu:
         menu.queue_free()
         menu = null
@@ -50,13 +86,19 @@ func _on_start_game(map_path: String, weapon_path: String, team: String, bot_cou
     world_root = Node3D.new()
     world_root.name = "World"
     add_child(world_root)
-    var builder = MapBuilderScript.new()
-    builder.name = "Map"
-    world_root.add_child(builder)
-    var info: Dictionary = builder.build(map_path)
-    build_environment(world_root, info.get("environment", {}))
+    map_builder = MapBuilderScript.new()
+    map_builder.name = "Map"
+    world_root.add_child(map_builder)
+    var info: Dictionary = map_builder.build(map_path)
+    environment_root = Node3D.new()
+    environment_root.name = "Environment"
+    world_root.add_child(environment_root)
+    build_environment(environment_root, info.get("environment", {}))
+    var objectives: Array = info.get("objectives", [])
+    connect_objectives(objectives)
     var spawns: Dictionary = info["spawns"]
     var waypoints: Array = info["waypoints"]
+    var navigation_links: Array = info.get("navigation_links", [])
     var zones: Array = info.get("zones", [])
     var my_spawns: Array = spawns.get(team, [])
     if my_spawns.is_empty():
@@ -75,6 +117,8 @@ func _on_start_game(map_path: String, weapon_path: String, team: String, bot_cou
     player.set("team", team)
     player.set("weapon_path", weapon_path)
     player.set("weapon_attachments", attachments)
+    player.set("loadout_data", active_loadout)
+    player.set("gun_game_mode", active_game_mode == "gun_game")
     player.set("zones", zones)
     player.set("spawn_points", my_spawns)
     player.set("spawn_position", start["position"])
@@ -88,21 +132,85 @@ func _on_start_game(map_path: String, weapon_path: String, team: String, bot_cou
     var combatants: Array = [player]
     var name_idx := 0
     for i in range(ally_count):
-        var bot = make_bot(team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i + 1, zones)
+        var bot = make_bot(team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i + 1, zones, navigation_links)
         name_idx += 1
         combatants.append(bot)
     for i in range(enemy_count):
-        var bot = make_bot(enemy_team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i, zones)
+        var bot = make_bot(enemy_team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i, zones, navigation_links)
         name_idx += 1
         combatants.append(bot)
     for bot in combatants:
         if bot != player:
             bot.set("combatants", combatants)
+            bot.set("objectives", objectives)
     update_score_hud()
     player.call("begin")
-    player.call("show_message", "%s · Equipo %s · %d bots" % [info["name"], team, bot_count])
+    var mode_label := "Gun Game local" if active_game_mode == "gun_game" else "Clásico"
+    player.call("show_message", "%s · %s · Equipo %s · %d bots" % [info["name"], mode_label, team, bot_count])
 
-func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints: Array, difficulty: int, spawn_offset: int, zones: Array = []):
+func connect_objectives(objectives: Array) -> void:
+    for objective in objectives:
+        if is_instance_valid(objective) and objective.has_signal("score_awarded"):
+            objective.score_awarded.connect(_on_objective_score)
+
+func _on_objective_score(team: String, points: int) -> void:
+    if team == "A":
+        score_a += points
+    elif team == "B":
+        score_b += points
+    update_score_hud()
+
+func reload_current_content() -> void:
+    if not is_instance_valid(world_root) or active_map_path == "":
+        return
+    if not FileAccess.file_exists(active_map_path):
+        if player:
+            player.call("show_message", "No existe el mapa %s" % active_map_path.get_file())
+        return
+    var old_map := map_builder
+    var old_environment := environment_root
+    map_builder = MapBuilderScript.new()
+    map_builder.name = "Map"
+    world_root.add_child(map_builder)
+    var info: Dictionary = map_builder.build(active_map_path)
+    environment_root = Node3D.new()
+    environment_root.name = "Environment"
+    world_root.add_child(environment_root)
+    build_environment(environment_root, info.get("environment", {}))
+    var objectives: Array = info.get("objectives", [])
+    connect_objectives(objectives)
+    if is_instance_valid(old_map):
+        old_map.queue_free()
+    if is_instance_valid(old_environment):
+        old_environment.queue_free()
+    var waypoints: Array = info.get("waypoints", [])
+    var navigation_links: Array = info.get("navigation_links", [])
+    var spawns: Dictionary = info.get("spawns", {"A": [], "B": []})
+    if waypoints.is_empty():
+        waypoints = fallback_waypoints(spawns)
+    if is_instance_valid(player):
+        player.set("zones", info.get("zones", []))
+        var player_spawns: Array = spawns.get(active_team, [])
+        if player_spawns.is_empty():
+            player_spawns = spawns.get("B" if active_team == "A" else "A", [])
+        if not player_spawns.is_empty():
+            player.set("spawn_points", player_spawns)
+        player.call("reload_weapon_content")
+        player.call("show_message", "Mapa y contenido recargados  ·  F6")
+    for child in world_root.get_children():
+        if child == player or child == map_builder or child == environment_root or child == old_map or child == old_environment:
+            continue
+        if child.has_method("is_alive"):
+            child.set("zones", info.get("zones", []))
+            child.set("waypoints", waypoints)
+            child.set("navigation_links", navigation_links)
+            child.set("objectives", objectives)
+            child.call("clear_route")
+            var bot_spawns: Array = spawns.get(str(child.get("team")), [])
+            if not bot_spawns.is_empty():
+                child.set("spawn_points", bot_spawns)
+
+func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints: Array, difficulty: int, spawn_offset: int, zones: Array = [], navigation_links: Array = []):
     var bot = CharacterBody3D.new()
     bot.set_script(BotScript)
     bot.name = "Bot_" + bot_name
@@ -114,7 +222,7 @@ func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints:
         bot.position = entry["position"]
         bot.rotation_degrees.y = float(entry["yaw_deg"])
     bot.set("zones", zones)
-    bot.call("setup", bot_team, bot_name, bot_spawns, waypoints, difficulty)
+    bot.call("setup", bot_team, bot_name, bot_spawns, waypoints, difficulty, navigation_links)
     world_root.add_child(bot)
     bot.connect("died", Callable(self, "_on_combatant_died"))
     return bot
@@ -132,13 +240,38 @@ func fallback_waypoints(spawns: Dictionary) -> Array:
     return points
 
 func _on_combatant_died(_victim_team: String, killer_team: String, killer_name: String, victim_name: String) -> void:
+    var player_kill: bool = killer_name == "Jugador" and victim_name != "Jugador"
+    var earned_level := 0
+    if player_kill and profile_store != null:
+        profile_store.add_kill()
+        earned_level = profile_store.add_xp(100)
+        profile_store.save_profile()
+    if player_kill and active_game_mode == "gun_game":
+        advance_gun_game()
     if killer_team == "A":
         score_a += 1
     elif killer_team == "B":
         score_b += 1
     update_score_hud()
     if player and is_instance_valid(player):
-        player.call("show_message", "%s  ▸  %s" % [killer_name, victim_name])
+        var message: String = "%s  ▸  %s" % [killer_name, victim_name]
+        if player_kill:
+            message += "  ·  +100 XP  ·  NIVEL %d" % earned_level
+        player.call("show_message", message)
+        player.call("show_killfeed", killer_name, victim_name, false)
+
+func advance_gun_game() -> void:
+    if gun_game_finished or not is_instance_valid(player):
+        return
+    if gun_game_index >= gun_game_order.size() - 1:
+        gun_game_finished = true
+        player.call("show_message", "GUN GAME COMPLETADO · %d armas" % gun_game_order.size())
+        return
+    gun_game_index += 1
+    var next_path := gun_game_order[gun_game_index]
+    if player.has_method("set_gun_game_weapon"):
+        player.call("set_gun_game_weapon", next_path)
+    player.call("show_message", "GUN GAME · ARMA %d/%d · %s" % [gun_game_index + 1, gun_game_order.size(), next_path.get_file()])
 
 func update_score_hud() -> void:
     if player and is_instance_valid(player):
@@ -168,10 +301,11 @@ func build_environment(parent: Node, data: Dictionary = {}) -> void:
         env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
     env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
-    env.glow_enabled = true
-    env.glow_intensity = 0.55
-    env.glow_strength = 0.85
-    env.glow_bloom = 0.08
+    env.tonemap_exposure = float(data.get("tonemap_exposure", 1.0))
+    env.glow_enabled = bool(data.get("glow_enabled", true))
+    env.glow_intensity = float(data.get("glow_intensity", 0.55))
+    env.glow_strength = float(data.get("glow_strength", 0.85))
+    env.glow_bloom = float(data.get("glow_bloom", 0.08))
     env.fog_enabled = true
     env.fog_light_color = vec3_color(data.get("fog_color", Vector3(0.62, 0.72, 0.84)))
     env.fog_density = float(data.get("fog_density", 0.006))

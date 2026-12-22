@@ -1,7 +1,11 @@
-# AK-12 low poly sin texturas. Formato .gmdl: ver docs/GMDL_FORMAT.md
-# Ejes del modelo: -z es hacia donde apunta el canon, y arriba.
+# AK-12 actualizado: carabina modular detallada, sin texturas. El modelo contiene mas de 200 piezas low-poly.
 weapon "AK-12"
 stat damage 34
+stat damage_min 13
+stat falloff_start 28
+stat falloff_end 95
+stat bullet_velocity 720
+stat bullet_gravity 2.2
 stat headshot_mult 1.6
 stat rpm 750
 stat mag 30
@@ -15,73 +19,305 @@ stat recoil 0.0105
 stat kick 0.028
 stat ads_fov 54
 stat ads_speed 1.0
-muzzle pos 0 0.035 -0.56
-pose hip pos 0.27 -0.245 -0.62 rot 0 0 0
-pose ads pos 0 -0.137 -0.62 rot 0 0 0
 sound assets/sounds/shoot_rifle.wav pitch 1.0
-stat damage_min 13
-stat falloff_start 28
-stat falloff_end 95
-stat bullet_velocity 720
-stat bullet_gravity 2.2
-sight pos 0 0.137 -0.30
+muzzle pos 0 0.035 -0.59
+pose hip pos 0.27 -0.245 -0.62 rot 0 0 0
+pose ads pos 0 -0.14 -0.62 rot 0 0 0
+sight pos 0 0.14 -0.31
 eject pos 0.045 0.055 0.03 rot 0 0 -55
-slot optic pos 0 0.085 -0.06
-slot grip pos 0 -0.025 -0.34
-slot barrel pos 0 0.035 -0.56
-slot mag pos 0 -0.10 -0.02
+slot optic pos 0 0.105 -0.055
+slot grip pos 0 -0.03 -0.34
+slot barrel pos 0 0.035 -0.59
+slot mag pos 0 -0.11 -0.005
 anim reload dip 0.095 tilt 0.62
 anim draw dip 0.22 time 0.4
 anim shoot roll 0.02
-
-material gunmetal color 0.13 0.14 0.16 rough 0.55 metal 0.55
-material polymer color 0.08 0.08 0.09 rough 0.9
-material polymer_light color 0.17 0.18 0.19 rough 0.85
-material steel color 0.32 0.34 0.37 rough 0.45 metal 0.7
-material sleeve color 0.20 0.26 0.16 rough 0.95
-material glove color 0.09 0.085 0.07 rough 0.95
-
-# Cajon de mecanismos y railes
-part box gunmetal pos 0 0.015 0.05 size 0.055 0.09 0.32
-part box polymer pos 0 0.072 0.02 size 0.04 0.025 0.44
-part box gunmetal pos 0 0.09 -0.160 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 -0.115 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 -0.070 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 -0.025 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 0.020 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 0.065 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 0.110 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 0.155 size 0.052 0.012 0.02
-part box gunmetal pos 0 0.09 0.200 size 0.052 0.012 0.02
-# Guardamanos, tubo de gases y canon
-part box polymer_light pos 0 0.008 -0.20 size 0.068 0.088 0.23
-part box polymer pos 0.042 0.01 -0.20 size 0.014 0.032 0.20
-part box polymer pos -0.042 0.01 -0.20 size 0.014 0.032 0.20
-part cyl steel pos 0 0.078 -0.23 radius 0.014 height 0.22 rot 90 0 0 sides 6
-part cyl gunmetal pos 0 0.035 -0.39 radius 0.016 height 0.17 rot 90 0 0 sides 8
-part cyl polymer pos 0 0.035 -0.50 radius 0.027 height 0.085 rot 90 0 0 sides 8
-part box gunmetal pos 0 0.062 -0.50 size 0.03 0.014 0.05
-# Miras de hierro
-part box gunmetal pos 0 0.108 -0.33 size 0.012 0.065 0.02
-part box gunmetal pos 0.027 0.098 -0.33 size 0.01 0.05 0.02
-part box gunmetal pos -0.027 0.098 -0.33 size 0.01 0.05 0.02
-part box gunmetal pos 0.024 0.105 0.17 size 0.012 0.05 0.03
-part box gunmetal pos -0.024 0.105 0.17 size 0.012 0.05 0.03
-# Culata, empunadura y gatillo
-part box polymer pos 0 0.005 0.31 size 0.05 0.075 0.23 rot -5 0 0
-part box polymer_light pos 0 -0.008 0.435 size 0.056 0.135 0.035 rot 7 0 0
-part box polymer pos 0 -0.085 0.145 size 0.045 0.135 0.062 rot -20 0 0
-part box gunmetal pos 0 -0.055 0.065 size 0.014 0.012 0.085
-part box steel pos 0 -0.045 0.075 size 0.012 0.045 0.014 rot -14 0 0
-# Cargador curvo en tres bloques
-part box polymer_light pos 0 -0.075 0.005 size 0.046 0.13 0.075 rot 10 0 0
-part box polymer_light pos 0 -0.165 -0.03 size 0.046 0.12 0.072 rot 22 0 0
-part box polymer pos 0 -0.245 -0.085 size 0.046 0.11 0.07 rot 34 0 0
-# Detalles laterales
-part box steel pos 0.045 0.03 0.10 size 0.04 0.02 0.03
-part box steel pos 0.033 0.005 0.13 size 0.01 0.018 0.09 rot -24 0 0
-# Brazos de bloques: guante + manga
-part box glove pos 0 -0.095 0.16 size 0.075 0.08 0.10 rot 12 0 0
-part box sleeve pos 0.05 -0.20 0.34 size 0.11 0.11 0.38 rot 24 10 0
-part box glove pos -0.01 -0.05 -0.22 size 0.075 0.08 0.10 rot 12 0 0
-part box sleeve pos -0.14 -0.19 -0.03 size 0.10 0.10 0.40 rot 16 -24 0
+material gunmetal color 0.105 0.12 0.135 rough 0.48 metal 0.62
+material polymer color 0.075 0.082 0.078 rough 0.9
+material polymer_light color 0.15 0.16 0.145 rough 0.84
+material steel color 0.32 0.34 0.36 rough 0.42 metal 0.72
+material dark_steel color 0.045 0.052 0.058 rough 0.55 metal 0.55
+material rubber color 0.035 0.04 0.038 rough 0.98
+material sleeve color 0.20 0.25 0.17 rough 0.95
+material glove color 0.10 0.095 0.075 rough 0.95
+material marking color 0.62 0.60 0.48 rough 0.88
+part box gunmetal pos 0 0.015 0.035 size 0.058 0.092 0.3
+part box polymer_light pos 0 0.07 0.025 size 0.052 0.028 0.3
+part box gunmetal pos 0 0.05 -0.115 size 0.054 0.045 0.055
+part box dark_steel pos 0 0.045 0.178 size 0.058 0.072 0.038
+part box gunmetal pos 0 -0.03 0.018 size 0.052 0.025 0.23
+part box polymer pos 0 -0.045 0.105 size 0.058 0.018 0.11
+part box steel pos 0 0.087 0.145 size 0.046 0.012 0.035
+part box dark_steel pos 0 0.086 -0.12 size 0.046 0.012 0.025
+part box steel pos -0.03 0.018 0.015 size 0.004 0.04 0.19
+part box dark_steel pos -0.03 0.052 -0.015 size 0.003 0.018 0.22
+part box steel pos 0.03 0.018 0.015 size 0.004 0.04 0.19
+part box dark_steel pos 0.03 0.052 -0.015 size 0.003 0.018 0.22
+part box dark_steel pos 0 0.099 -0.055 size 0.034 0.009 0.43
+part box steel pos 0 0.106 -0.255 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.2325 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.21 size 0.038 0.008 0.013
+part box steel pos 0 0.106 -0.1875 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.165 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.1425 size 0.038 0.008 0.013
+part box steel pos 0 0.106 -0.12 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.0975 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.075 size 0.038 0.008 0.013
+part box steel pos 0 0.106 -0.0525 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.03 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 -0.0075 size 0.038 0.008 0.013
+part box steel pos 0 0.106 0.015 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 0.0375 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 0.06 size 0.038 0.008 0.013
+part box steel pos 0 0.106 0.0825 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 0.105 size 0.038 0.008 0.013
+part box gunmetal pos 0 0.106 0.1275 size 0.038 0.008 0.013
+part box steel pos 0 0.106 0.15 size 0.038 0.008 0.013
+part box polymer pos 0 0.018 -0.225 size 0.072 0.087 0.245
+part box polymer_light pos 0 0.061 -0.218 size 0.065 0.018 0.232
+part box dark_steel pos 0 -0.03 -0.223 size 0.074 0.012 0.245
+part box polymer_light pos -0.037 0.008 -0.225 size 0.008 0.057 0.225
+part box dark_steel pos -0.0385 0.005 -0.222 size 0.002 0.04 0.18
+part box dark_steel pos -0.0403 0.008 -0.315 size 0.002 0.009 0.01
+part box dark_steel pos -0.0403 0.008 -0.293 size 0.002 0.009 0.01
+part cyl steel pos -0.0403 0.025 -0.293 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos -0.0403 0.008 -0.271 size 0.002 0.009 0.01
+part box dark_steel pos -0.0403 0.008 -0.249 size 0.002 0.009 0.01
+part box dark_steel pos -0.0403 0.008 -0.227 size 0.002 0.009 0.01
+part cyl steel pos -0.0403 0.025 -0.227 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos -0.0403 0.008 -0.205 size 0.002 0.009 0.01
+part box dark_steel pos -0.0403 0.008 -0.183 size 0.002 0.009 0.01
+part box dark_steel pos -0.0403 0.008 -0.161 size 0.002 0.009 0.01
+part cyl steel pos -0.0403 0.025 -0.161 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos -0.0403 0.008 -0.139 size 0.002 0.009 0.01
+part cyl steel pos -0.0407 0.009 -0.318 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos -0.0407 0.009 -0.257 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos -0.0407 0.009 -0.196 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos -0.0407 0.009 -0.135 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part box dark_steel pos -0.0418 0.005 -0.224 size 0.006 0.018 0.17
+part box gunmetal pos -0.044 0.005 -0.296 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.275 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.254 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.233 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.212 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.191 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.17 size 0.007 0.025 0.01
+part box gunmetal pos -0.044 0.005 -0.149 size 0.007 0.025 0.01
+part box polymer_light pos 0.037 0.008 -0.225 size 0.008 0.057 0.225
+part box dark_steel pos 0.0385 0.005 -0.222 size 0.002 0.04 0.18
+part box dark_steel pos 0.0403 0.008 -0.315 size 0.002 0.009 0.01
+part box dark_steel pos 0.0403 0.008 -0.293 size 0.002 0.009 0.01
+part cyl steel pos 0.0403 0.025 -0.293 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos 0.0403 0.008 -0.271 size 0.002 0.009 0.01
+part box dark_steel pos 0.0403 0.008 -0.249 size 0.002 0.009 0.01
+part box dark_steel pos 0.0403 0.008 -0.227 size 0.002 0.009 0.01
+part cyl steel pos 0.0403 0.025 -0.227 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos 0.0403 0.008 -0.205 size 0.002 0.009 0.01
+part box dark_steel pos 0.0403 0.008 -0.183 size 0.002 0.009 0.01
+part box dark_steel pos 0.0403 0.008 -0.161 size 0.002 0.009 0.01
+part cyl steel pos 0.0403 0.025 -0.161 radius 0.0035 height 0.004 rot 0 0 0 sides 6
+part box dark_steel pos 0.0403 0.008 -0.139 size 0.002 0.009 0.01
+part cyl steel pos 0.0407 0.009 -0.318 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos 0.0407 0.009 -0.257 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos 0.0407 0.009 -0.196 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part cyl steel pos 0.0407 0.009 -0.135 radius 0.0042 height 0.003 rot 0 0 0 sides 6
+part box dark_steel pos 0.0418 0.005 -0.224 size 0.006 0.018 0.17
+part box gunmetal pos 0.044 0.005 -0.296 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.275 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.254 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.233 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.212 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.191 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.17 size 0.007 0.025 0.01
+part box gunmetal pos 0.044 0.005 -0.149 size 0.007 0.025 0.01
+part box dark_steel pos 0 -0.043 -0.225 size 0.032 0.012 0.19
+part box gunmetal pos 0 -0.052 -0.294 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.274 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.254 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.234 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.214 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.194 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.174 size 0.038 0.008 0.01
+part box gunmetal pos 0 -0.052 -0.154 size 0.038 0.008 0.01
+part box steel pos 0 0.015 -0.345 size 0.078 0.012 0.012
+part cyl dark_steel pos -0.04 0.016 -0.345 radius 0.004 height 0.004 rot 0 0 0 sides 6
+part cyl dark_steel pos 0.04 0.016 -0.345 radius 0.004 height 0.004 rot 0 0 0 sides 6
+part box steel pos 0 0.015 -0.105 size 0.078 0.012 0.012
+part cyl dark_steel pos -0.04 0.016 -0.105 radius 0.004 height 0.004 rot 0 0 0 sides 6
+part cyl dark_steel pos 0.04 0.016 -0.105 radius 0.004 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0 0.079 -0.247 radius 0.012 height 0.205 rot 90 0 0 sides 8
+part box gunmetal pos 0 0.064 -0.35 size 0.046 0.045 0.035
+part cyl dark_steel pos 0 0.077 -0.352 radius 0.015 height 0.04 rot 90 0 0 sides 8
+part cyl steel pos 0 0.078 -0.355 radius 0.006 height 0.046 rot 90 0 0 sides 6
+part cyl steel pos 0 0.035 -0.424 radius 0.014 height 0.195 rot 90 0 0 sides 10
+part cyl gunmetal pos 0 0.035 -0.343 radius 0.019 height 0.026 rot 90 0 0 sides 10
+part cyl dark_steel pos 0 0.035 -0.492 radius 0.018 height 0.028 rot 90 0 0 sides 10
+part cyl steel pos 0 0.035 -0.516 radius 0.015 height 0.026 rot 90 0 0 sides 10
+part cyl gunmetal pos 0 0.035 -0.555 radius 0.022 height 0.08 rot 90 0 0 sides 10
+part cyl steel pos 0 0.035 -0.536 radius 0.023 height 0.012 rot 90 0 0 sides 10
+part cyl dark_steel pos 0 0.035 -0.595 radius 0.02 height 0.014 rot 90 0 0 sides 10
+part box dark_steel pos -0.02 0.039 -0.545 size 0.003 0.008 0.009
+part box dark_steel pos 0.02 0.039 -0.545 size 0.003 0.008 0.009
+part box dark_steel pos -0.02 0.039 -0.565 size 0.003 0.008 0.009
+part box dark_steel pos 0.02 0.039 -0.565 size 0.003 0.008 0.009
+part box dark_steel pos -0.02 0.039 -0.578 size 0.003 0.008 0.009
+part box dark_steel pos 0.02 0.039 -0.578 size 0.003 0.008 0.009
+part box steel pos 0.021 0.035 -0.568 size 0.004 0.004 0.004
+part box steel pos 0.0148 0.0498 -0.568 size 0.004 0.004 0.004
+part box steel pos 0 0.056 -0.568 size 0.004 0.004 0.004
+part box steel pos -0.0148 0.0498 -0.568 size 0.004 0.004 0.004
+part box steel pos -0.021 0.035 -0.568 size 0.004 0.004 0.004
+part box steel pos -0.0148 0.0202 -0.568 size 0.004 0.004 0.004
+part box steel pos -0 0.014 -0.568 size 0.004 0.004 0.004
+part box steel pos 0.0148 0.0202 -0.568 size 0.004 0.004 0.004
+part box gunmetal pos 0 0.111 -0.354 size 0.039 0.012 0.045
+part box steel pos 0 0.127 -0.354 size 0.006 0.031 0.009
+part box dark_steel pos -0.022 0.119 -0.354 size 0.008 0.023 0.03
+part box dark_steel pos 0.022 0.119 -0.354 size 0.008 0.023 0.03
+part cyl steel pos 0 0.148 -0.354 radius 0.0038 height 0.008 rot 0 0 0 sides 6
+part box gunmetal pos 0 0.118 0.139 size 0.038 0.02 0.039
+part box steel pos 0 0.132 0.139 size 0.026 0.009 0.022
+part box dark_steel pos -0.015 0.143 0.139 size 0.005 0.018 0.009
+part box dark_steel pos 0.015 0.143 0.139 size 0.005 0.018 0.009
+part box steel pos 0 0.151 0.139 size 0.004 0.012 0.006
+part box gunmetal pos 0 0.02 0.203 size 0.054 0.064 0.055
+part cyl steel pos 0 0.02 0.26 radius 0.018 height 0.112 rot 90 0 0 sides 8
+part cyl dark_steel pos 0 0.02 0.224 radius 0.021 height 0.006 rot 90 0 0 sides 8
+part cyl dark_steel pos 0 0.02 0.246 radius 0.021 height 0.006 rot 90 0 0 sides 8
+part cyl dark_steel pos 0 0.02 0.268 radius 0.021 height 0.006 rot 90 0 0 sides 8
+part cyl dark_steel pos 0 0.02 0.29 radius 0.021 height 0.006 rot 90 0 0 sides 8
+part cyl dark_steel pos 0 0.02 0.312 radius 0.021 height 0.006 rot 90 0 0 sides 8
+part box polymer pos 0 0.019 0.347 size 0.048 0.054 0.09
+part box polymer_light pos -0.024 0.01 0.365 size 0.008 0.035 0.105 rot 0 0 -7
+part box dark_steel pos -0.0283 0.012 0.347 size 0.003 0.012 0.045
+part box dark_steel pos -0.0283 0.012 0.391 size 0.003 0.012 0.045
+part cyl steel pos -0.03 0.014 0.333 radius 0.0045 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos -0.03 0.014 0.405 radius 0.0045 height 0.004 rot 0 0 0 sides 6
+part box polymer_light pos 0.024 0.01 0.365 size 0.008 0.035 0.105 rot 0 0 7
+part box dark_steel pos 0.0283 0.012 0.347 size 0.003 0.012 0.045
+part box dark_steel pos 0.0283 0.012 0.391 size 0.003 0.012 0.045
+part cyl steel pos 0.03 0.014 0.333 radius 0.0045 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.03 0.014 0.405 radius 0.0045 height 0.004 rot 0 0 0 sides 6
+part box gunmetal pos 0 0.052 0.342 size 0.026 0.007 0.075
+part box steel pos 0 0.058 0.312 size 0.03 0.006 0.006
+part box steel pos 0 0.058 0.326 size 0.03 0.006 0.006
+part box steel pos 0 0.058 0.34 size 0.03 0.006 0.006
+part box steel pos 0 0.058 0.354 size 0.03 0.006 0.006
+part box steel pos 0 0.058 0.368 size 0.03 0.006 0.006
+part box polymer pos 0 0.062 0.354 size 0.042 0.018 0.09
+part box rubber pos 0 0.055 0.43 size 0.058 0.09 0.035 rot 5 0 0
+part box polymer_light pos 0 0.013 0.449 size 0.052 0.044 0.01
+part cyl steel pos 0 0.021 0.207 radius 0.012 height 0.018 rot 0 0 0 sides 8
+part box gunmetal pos 0.032 0.03 0.233 size 0.012 0.03 0.055 rot 0 0 -14
+part box steel pos 0.04 0.01 0.332 size 0.018 0.007 0.038
+part cyl steel pos -0.034 0.032 0.218 radius 0.006 height 0.005 rot 0 0 0 sides 6
+part box gunmetal pos -0.034 0.018 0.424 size 0.006 0.03 0.012
+part cyl steel pos 0.034 0.032 0.218 radius 0.006 height 0.005 rot 0 0 0 sides 6
+part box gunmetal pos 0.034 0.018 0.424 size 0.006 0.03 0.012
+part box polymer pos 0 -0.08 0.132 size 0.047 0.123 0.062 rot -18 0 0
+part box rubber pos 0 -0.083 0.14 size 0.05 0.085 0.05 rot -18 0 0
+part box polymer_light pos 0 -0.139 0.158 size 0.044 0.018 0.042 rot -18 0 0
+part box dark_steel pos -0.024 -0.061 0.13 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos -0.024 -0.077 0.133 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos -0.024 -0.093 0.136 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos -0.024 -0.109 0.139 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos -0.024 -0.125 0.142 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos 0.024 -0.061 0.13 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos 0.024 -0.077 0.133 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos 0.024 -0.093 0.136 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos 0.024 -0.109 0.139 size 0.002 0.004 0.033 rot -18 0 0
+part box dark_steel pos 0.024 -0.125 0.142 size 0.002 0.004 0.033 rot -18 0 0
+part box gunmetal pos 0 -0.04 0.086 size 0.014 0.012 0.08
+part box steel pos 0 -0.065 0.065 size 0.01 0.008 0.065
+part box gunmetal pos 0 -0.081 0.053 size 0.01 0.009 0.012 rot -18 0 0
+part cyl steel pos -0.029 0.008 0.035 radius 0.006 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.029 0.008 0.035 radius 0.006 height 0.004 rot 0 0 0 sides 6
+part box steel pos 0.032 -0.012 0.04 size 0.009 0.018 0.045 rot 0 0 24
+part box dark_steel pos 0.039 -0.004 0.047 size 0.01 0.009 0.02
+part box steel pos -0.033 -0.021 0.002 size 0.008 0.024 0.026 rot 0 0 -18
+part box gunmetal pos 0.035 0.004 0.073 size 0.01 0.046 0.068 rot 0 0 16
+part box steel pos 0.041 0.002 0.046 size 0.014 0.012 0.047 rot 0 0 16
+part box dark_steel pos -0.035 0.004 0.073 size 0.008 0.04 0.06 rot 0 0 -16
+part cyl steel pos 0.041 0.026 0.087 radius 0.008 height 0.006 rot 0 0 0 sides 8
+part cyl steel pos 0.034 0.06 0.003 radius 0.008 height 0.024 rot 0 0 0 sides 8
+part box gunmetal pos 0.046 0.061 0.003 size 0.02 0.013 0.018
+part box steel pos 0.057 0.061 0.003 size 0.003 0.014 0.002
+part box steel pos 0.057 0.061 0.008 size 0.003 0.014 0.002
+part box steel pos 0.057 0.061 0.013 size 0.003 0.014 0.002
+part box steel pos 0.037 -0.015 -0.016 size 0.009 0.018 0.055 rot 0 0 -18
+part box gunmetal pos 0.043 -0.014 -0.045 size 0.014 0.012 0.022
+part box steel pos 0.034 -0.006 0.067 size 0.006 0.012 0.028
+part box polymer_light pos 0 -0.086 0.004 size 0.045 0.124 0.064 rot 14 0 0
+part box dark_steel pos -0.0238 -0.086 0.004 size 0.002 0.0893 0.052 rot 14 0 0
+part box dark_steel pos 0.0238 -0.086 0.004 size 0.002 0.0893 0.052 rot 14 0 0
+part box polymer pos 0 -0.086 -0.016 size 0.0373 0.004 0.003 rot 14 0 0
+part box polymer pos 0 -0.086 0.004 size 0.0373 0.004 0.003 rot 14 0 0
+part box polymer pos 0 -0.086 0.024 size 0.0373 0.004 0.003 rot 14 0 0
+part box polymer pos 0 -0.151 -0.02 size 0.043 0.083 0.064 rot 19 0 0
+part box dark_steel pos -0.0228 -0.151 -0.02 size 0.002 0.0598 0.052 rot 19 0 0
+part box dark_steel pos 0.0228 -0.151 -0.02 size 0.002 0.0598 0.052 rot 19 0 0
+part box polymer pos 0 -0.151 -0.04 size 0.0357 0.004 0.003 rot 19 0 0
+part box polymer pos 0 -0.151 -0.02 size 0.0357 0.004 0.003 rot 19 0 0
+part box polymer pos 0 -0.151 0 size 0.0357 0.004 0.003 rot 19 0 0
+part box polymer_light pos 0 -0.211 -0.055 size 0.041 0.075 0.064 rot 24 0 0
+part box dark_steel pos -0.0217 -0.211 -0.055 size 0.002 0.054 0.052 rot 24 0 0
+part box dark_steel pos 0.0217 -0.211 -0.055 size 0.002 0.054 0.052 rot 24 0 0
+part box polymer pos 0 -0.211 -0.075 size 0.034 0.004 0.003 rot 24 0 0
+part box polymer pos 0 -0.211 -0.055 size 0.034 0.004 0.003 rot 24 0 0
+part box polymer pos 0 -0.211 -0.035 size 0.034 0.004 0.003 rot 24 0 0
+part box polymer pos 0 -0.266 -0.098 size 0.039 0.07 0.064 rot 29 0 0
+part box dark_steel pos -0.0207 -0.266 -0.098 size 0.002 0.0504 0.052 rot 29 0 0
+part box dark_steel pos 0.0207 -0.266 -0.098 size 0.002 0.0504 0.052 rot 29 0 0
+part box polymer pos 0 -0.266 -0.118 size 0.0324 0.004 0.003 rot 29 0 0
+part box polymer pos 0 -0.266 -0.098 size 0.0324 0.004 0.003 rot 29 0 0
+part box polymer pos 0 -0.266 -0.078 size 0.0324 0.004 0.003 rot 29 0 0
+part box polymer_light pos 0 -0.309 -0.14 size 0.038 0.048 0.064 rot 34 0 0
+part box dark_steel pos -0.0201 -0.309 -0.14 size 0.002 0.0346 0.052 rot 34 0 0
+part box dark_steel pos 0.0201 -0.309 -0.14 size 0.002 0.0346 0.052 rot 34 0 0
+part box polymer pos 0 -0.309 -0.16 size 0.0315 0.004 0.003 rot 34 0 0
+part box polymer pos 0 -0.309 -0.14 size 0.0315 0.004 0.003 rot 34 0 0
+part box polymer pos 0 -0.309 -0.12 size 0.0315 0.004 0.003 rot 34 0 0
+part box dark_steel pos 0 -0.045 0.004 size 0.051 0.016 0.074
+part box steel pos 0 -0.337 -0.163 size 0.043 0.018 0.052 rot 34 0 0
+part box gunmetal pos 0 -0.329 -0.146 size 0.045 0.01 0.05 rot 34 0 0
+part box steel pos 0 -0.071 0.004 size 0.046 0.008 0.062
+part box dark_steel pos -0.022 -0.105 -0.004 size 0.002 0.012 0.016 rot 14 0 0
+part box marking pos -0.0238 -0.106 -0.007 size 0.001 0.004 0.007 rot 14 0 0
+part box dark_steel pos -0.022 -0.139 -0.024 size 0.002 0.012 0.016 rot 18 0 0
+part box marking pos -0.0238 -0.14 -0.027 size 0.001 0.004 0.007 rot 18 0 0
+part box dark_steel pos -0.022 -0.173 -0.044 size 0.002 0.012 0.016 rot 22 0 0
+part box marking pos -0.0238 -0.174 -0.047 size 0.001 0.004 0.007 rot 22 0 0
+part box dark_steel pos -0.022 -0.207 -0.064 size 0.002 0.012 0.016 rot 26 0 0
+part box marking pos -0.0238 -0.208 -0.067 size 0.001 0.004 0.007 rot 26 0 0
+part box dark_steel pos -0.022 -0.241 -0.084 size 0.002 0.012 0.016 rot 30 0 0
+part box dark_steel pos 0.022 -0.105 -0.004 size 0.002 0.012 0.016 rot 14 0 0
+part box marking pos 0.0238 -0.106 -0.007 size 0.001 0.004 0.007 rot 14 0 0
+part box dark_steel pos 0.022 -0.139 -0.024 size 0.002 0.012 0.016 rot 18 0 0
+part box marking pos 0.0238 -0.14 -0.027 size 0.001 0.004 0.007 rot 18 0 0
+part box dark_steel pos 0.022 -0.173 -0.044 size 0.002 0.012 0.016 rot 22 0 0
+part box marking pos 0.0238 -0.174 -0.047 size 0.001 0.004 0.007 rot 22 0 0
+part box dark_steel pos 0.022 -0.207 -0.064 size 0.002 0.012 0.016 rot 26 0 0
+part box marking pos 0.0238 -0.208 -0.067 size 0.001 0.004 0.007 rot 26 0 0
+part box dark_steel pos 0.022 -0.241 -0.084 size 0.002 0.012 0.016 rot 30 0 0
+part box marking pos 0.03 -0.12 0.028 size 0.0015 0.002 0.008 rot 14 0 0
+part box marking pos 0.03 -0.14 0.019 size 0.0015 0.002 0.008 rot 14 0 0
+part box marking pos 0.03 -0.16 0.01 size 0.0015 0.002 0.008 rot 14 0 0
+part box marking pos 0.03 -0.18 0.001 size 0.0015 0.002 0.008 rot 14 0 0
+part box marking pos 0.03 -0.2 -0.008 size 0.0015 0.002 0.008 rot 14 0 0
+part box marking pos 0.03 -0.22 -0.017 size 0.0015 0.002 0.008 rot 14 0 0
+part cyl steel pos -0.032 0.026 0.121 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos -0.032 -0.008 0.113 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos -0.032 0.02 -0.075 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos -0.032 0.03 -0.105 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.032 0.026 0.121 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.032 -0.008 0.113 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.032 0.02 -0.075 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part cyl steel pos 0.032 0.03 -0.105 radius 0.0042 height 0.004 rot 0 0 0 sides 6
+part box marking pos 0.031 0.032 -0.012 size 0.0015 0.018 0.048
+part box marking pos 0.031 0.032 0.047 size 0.0015 0.005 0.032
+part box marking pos 0.031 0.032 0.087 size 0.0015 0.005 0.032
+part box glove pos 0 -0.095 0.16 size 0.075 0.08 0.1 rot 12 0 0
+part box sleeve pos 0.05 -0.2 0.34 size 0.11 0.11 0.38 rot 24 10 0
+part box glove pos -0.01 -0.05 -0.22 size 0.075 0.08 0.1 rot 12 0 0
+part box sleeve pos -0.14 -0.19 -0.03 size 0.1 0.1 0.4 rot 16 -24 0
+# PIEZAS GEOMETRICAS: 279

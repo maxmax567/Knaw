@@ -5,10 +5,13 @@ extends CanvasLayer
 ## equipo, numero de bots y dificultad. Al pulsar JUGAR emite start_game.
 ## Disenado para caber en 1280x720 sin que se corte nada por abajo.
 
-signal start_game(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array)
+signal start_game(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array, loadout: Dictionary, game_mode: String)
 
 const Sounds := preload("res://scripts/sounds.gd")
 const Gmdl := preload("res://scripts/gmdl.gd")
+const ProfileStoreScript := preload("res://scripts/profile_store.gd")
+const ComparisonChartScript := preload("res://scripts/weapon_comparison_chart.gd")
+const LoadoutCatalog := preload("res://scripts/loadout_catalog.gd")
 
 var map_list: ItemList
 var weapon_list: ItemList
@@ -21,6 +24,15 @@ var play_button: Button
 var selected_team := "A"
 var attachment_options: Dictionary = {}
 var meta_label: Label
+var weapon_diag_label: Label
+var duplicate_resource_names: Dictionary = {}
+var profile_store
+var loadout_option: OptionButton
+var compare_button: Button
+var loadout_selectors: Dictionary = {}
+var profile_status_label: Label
+var game_mode_option: OptionButton
+var secondary_accessory_option: OptionButton
 
 const COL_BG := Color(0.03, 0.05, 0.09)
 const COL_PANEL := Color(0.07, 0.10, 0.16, 0.95)
@@ -31,6 +43,9 @@ const COL_DIM := Color(0.62, 0.70, 0.82)
 
 func _ready() -> void:
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    if profile_store == null:
+        profile_store = ProfileStoreScript.new()
+    profile_store.load_profile()
     var bg := ColorRect.new()
     bg.color = Color(0.018, 0.028, 0.047)
     bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -67,6 +82,15 @@ func _ready() -> void:
     ready_tag.add_theme_font_size_override("font_size", 13)
     ready_tag.add_theme_color_override("font_color", COL_CYAN)
     header.add_child(ready_tag)
+    loadout_option = OptionButton.new()
+    style_option_button(loadout_option)
+    loadout_option.add_theme_font_size_override("font_size", 12)
+    loadout_option.custom_minimum_size = Vector2(132, 36)
+    var loadouts: Array = profile_store.get_loadouts()
+    for index in range(loadouts.size()):
+        loadout_option.add_item("CLASE %02d" % (index + 1), index)
+    loadout_option.select(profile_store.get_selected_loadout_index())
+    header.add_child(loadout_option)
     var header_rule := ColorRect.new()
     header_rule.color = Color(0.14, 0.22, 0.34)
     header_rule.custom_minimum_size = Vector2(0, 1)
@@ -105,7 +129,7 @@ func _ready() -> void:
     var att_row := HBoxContainer.new()
     att_row.add_theme_constant_override("separation", 8)
     map_box.add_child(att_row)
-    for slot in [["optic", "Óptica"], ["grip", "Agarre"], ["barrel", "Cañón"], ["mag", "Cargador"]]:
+    for slot in [["optic", "Óptica"], ["underbarrel", "Agarre"], ["barrel", "Cañón"], ["mag", "Cargador"]]:
         var cell := VBoxContainer.new()
         cell.add_theme_constant_override("separation", 3)
         cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -115,10 +139,59 @@ func _ready() -> void:
         option.add_theme_font_size_override("font_size", 14)
         option.custom_minimum_size = Vector2(0, 38)
         option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        option.item_selected.connect(func(_i: int) -> void: click())
+        option.item_selected.connect(func(_i: int) -> void: click(); validate_selected_weapon(); persist_selected_loadout())
         cell.add_child(option)
         att_row.add_child(cell)
         attachment_options[slot[0]] = option
+    var extra_row := HBoxContainer.new()
+    extra_row.add_theme_constant_override("separation", 8)
+    map_box.add_child(extra_row)
+    for slot in [["other", "OTRO"], ["ammo", "MUNICIÓN"]]:
+        var cell := VBoxContainer.new()
+        cell.add_theme_constant_override("separation", 3)
+        cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        cell.add_child(make_label(slot[1], 11, COL_DIM))
+        var option := OptionButton.new()
+        style_option_button(option)
+        option.custom_minimum_size = Vector2(0, 38)
+        option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        option.item_selected.connect(func(_i: int) -> void: click(); validate_selected_weapon(); persist_selected_loadout())
+        cell.add_child(option)
+        extra_row.add_child(cell)
+        attachment_options[slot[0]] = option
+    var loadout_row := HBoxContainer.new()
+    loadout_row.add_theme_constant_override("separation", 7)
+    map_box.add_child(make_label("03  /  CLASE", 13, COL_CYAN))
+    map_box.add_child(loadout_row)
+    for entry in [["secondary", "SECUNDARIA"], ["melee", "MELEE"], ["grenades", "GRANADA"], ["skin", "SKIN"]]:
+        var cell := VBoxContainer.new()
+        cell.add_theme_constant_override("separation", 3)
+        cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        cell.add_child(make_label(entry[1], 10, COL_DIM))
+        var option := OptionButton.new()
+        style_option_button(option)
+        option.add_theme_font_size_override("font_size", 12)
+        option.custom_minimum_size = Vector2(0, 34)
+        option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        option.item_selected.connect(func(_index: int) -> void: click(); persist_selected_loadout())
+        cell.add_child(option)
+        loadout_row.add_child(cell)
+        loadout_selectors[entry[0]] = option
+    var secondary_accessory_cell := VBoxContainer.new()
+    secondary_accessory_cell.add_theme_constant_override("separation", 3)
+    secondary_accessory_cell.add_child(make_label("ACCESORIO SECUNDARIA", 10, COL_DIM))
+    secondary_accessory_option = OptionButton.new()
+    style_option_button(secondary_accessory_option)
+    secondary_accessory_option.custom_minimum_size = Vector2(0, 34)
+    secondary_accessory_option.item_selected.connect(func(_index: int) -> void: click(); persist_selected_loadout())
+    secondary_accessory_cell.add_child(secondary_accessory_option)
+    map_box.add_child(secondary_accessory_cell)
+    profile_status_label = make_label("", 11, COL_DIM)
+    map_box.add_child(profile_status_label)
+    weapon_diag_label = make_label("", 12, COL_DIM)
+    weapon_diag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    weapon_diag_label.custom_minimum_size = Vector2(0, 32)
+    map_box.add_child(weapon_diag_label)
     map_box.add_child(make_label("Doble clic en un mapa también inicia la partida.", 12, COL_DIM))
 
     # Panel de equipamiento y parametros de partida.
@@ -133,6 +206,12 @@ func _ready() -> void:
     weapon_list.custom_minimum_size = Vector2(340, 132)
     weapon_list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
     opt_box.add_child(weapon_list)
+    compare_button = Button.new()
+    compare_button.text = "COMPARAR ARMAS · DAÑO / FALLOFF"
+    compare_button.custom_minimum_size = Vector2(0, 36)
+    compare_button.add_theme_font_size_override("font_size", 12)
+    compare_button.pressed.connect(_show_weapon_comparison)
+    opt_box.add_child(compare_button)
     opt_box.add_child(make_label("04  /  EQUIPO", 13, COL_CYAN))
     var team_row := HBoxContainer.new()
     team_row.add_theme_constant_override("separation", 8)
@@ -190,6 +269,15 @@ func _ready() -> void:
     difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     difficulty_option.item_selected.connect(func(_i: int) -> void: click())
     opt_box.add_child(difficulty_option)
+    opt_box.add_child(make_label("07  /  MODO DE PARTIDA", 13, COL_CYAN))
+    game_mode_option = OptionButton.new()
+    style_option_button(game_mode_option)
+    game_mode_option.add_item("Clásico", 0)
+    game_mode_option.add_item("Gun Game local", 1)
+    game_mode_option.selected = 0
+    game_mode_option.custom_minimum_size = Vector2(0, 38)
+    game_mode_option.item_selected.connect(func(_index: int) -> void: click())
+    opt_box.add_child(game_mode_option)
 
     var spacer := Control.new()
     spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -214,7 +302,8 @@ func _ready() -> void:
     play_button.pressed.connect(_on_play)
     map_list.item_activated.connect(func(_index: int) -> void: _on_play())
     map_list.item_selected.connect(func(_index: int) -> void: click(); update_meta_label())
-    weapon_list.item_selected.connect(func(_index: int) -> void: click())
+    weapon_list.item_selected.connect(func(_index: int) -> void: click(); validate_selected_weapon(); persist_selected_loadout())
+    loadout_option.item_selected.connect(_on_loadout_selected)
     var footer := HBoxContainer.new()
     footer.add_theme_constant_override("separation", 18)
     footer.add_child(make_label("M  MENÚ", 12, COL_DIM))
@@ -226,7 +315,12 @@ func _ready() -> void:
     fill_list(map_list, "res://maps", ".map", "map")
     fill_weapons()
     fill_attachments()
+    fill_loadout_options()
+    mark_global_duplicate_names()
+    apply_selected_loadout()
     update_meta_label()
+    update_profile_status()
+    validate_selected_weapon()
     play_button.disabled = map_list.item_count == 0 or weapon_list.item_count == 0
 
 
@@ -234,6 +328,7 @@ func update_meta_label() -> void:
     var path: String = selected_path(map_list)
     if path == "":
         meta_label.text = ""
+        bots_slider.editable = true
         return
     var meta: Dictionary = {}
     var file := FileAccess.open(path, FileAccess.READ)
@@ -254,10 +349,97 @@ func update_meta_label() -> void:
         parts.append(str(meta["players"]) + " jugadores")
     if meta.has("modes"):
         parts.append(str(meta["modes"]))
+    var practice_map: bool = str(meta.get("modes", "")).to_upper().contains("PRACTICE")
+    bots_slider.editable = not practice_map
+    if practice_map:
+        bots_slider.value = 0
+        bots_label.text = "PRÁCTICA · 0 BOTS"
+    else:
+        bots_label.text = "%02d BOTS" % int(bots_slider.value)
     var text: String = " · ".join(parts)
     if meta.has("description"):
         text += ("\n" if text != "" else "") + str(meta["description"])
     meta_label.text = text
+
+func _on_loadout_selected(index: int) -> void:
+    if not profile_store.select_loadout(index):
+        return
+    apply_selected_loadout()
+    persist_selected_loadout()
+
+func apply_selected_loadout() -> void:
+    if profile_store == null or weapon_list == null:
+        return
+    var loadout: Dictionary = profile_store.get_selected_loadout()
+    var primary: String = str(loadout.get("primary", ""))
+    if primary != "" and not select_item_by_path(weapon_list, LoadoutCatalog.weapon_path(primary)):
+        select_first_unlocked_weapon()
+    for field in loadout_selectors:
+        var option: OptionButton = loadout_selectors[field]
+        var selected_id := str(loadout.get(field, ""))
+        for index in range(option.item_count):
+            if str(option.get_item_metadata(index)) == selected_id:
+                option.select(index)
+                break
+    for slot_name in attachment_options:
+        var option: OptionButton = attachment_options[slot_name]
+        if option.item_count > 0:
+            option.select(0)
+    for accessory in loadout.get("accessories", []):
+        for option_value in attachment_options.values():
+            var option: OptionButton = option_value
+            for item_index in range(option.item_count):
+                if str(option.get_item_metadata(item_index)) == str(accessory):
+                    option.select(item_index)
+                    break
+    secondary_accessory_option.select(0)
+    var secondary_accessories: Array = loadout.get("secondary_accessories", [])
+    if not secondary_accessories.is_empty():
+        for item_index in range(secondary_accessory_option.item_count):
+            if str(secondary_accessory_option.get_item_metadata(item_index)) == str(secondary_accessories[0]):
+                secondary_accessory_option.select(item_index)
+                break
+    validate_selected_weapon()
+
+func persist_selected_loadout() -> void:
+    if profile_store == null or weapon_list == null:
+        return
+    var primary_path: String = selected_path(weapon_list)
+    var primary_id := LoadoutCatalog.weapon_id_for_path(primary_path)
+    var secondary_option: OptionButton = loadout_selectors.get("secondary") as OptionButton
+    if primary_id == "" or secondary_option == null or secondary_option.item_count == 0:
+        return
+    var accessories: Array[String] = []
+    for slot_name in attachment_options:
+        var option: OptionButton = attachment_options[slot_name]
+        var path: String = str(option.get_item_metadata(option.selected))
+        if path != "":
+            accessories.append(path)
+    var changes := {
+        "primary": primary_id,
+        "secondary": str(secondary_option.get_item_metadata(secondary_option.selected)),
+        "accessories": accessories,
+    }
+    var secondary_accessories: Array[String] = []
+    if secondary_accessory_option != null and secondary_accessory_option.selected >= 0:
+        var secondary_path := str(secondary_accessory_option.get_item_metadata(secondary_accessory_option.selected))
+        if secondary_path != "":
+            secondary_accessories.append(secondary_path)
+    changes["secondary_accessories"] = secondary_accessories
+    for field in ["melee", "grenades", "skin"]:
+        var option: OptionButton = loadout_selectors.get(field) as OptionButton
+        if option != null and option.item_count > 0:
+            changes[field] = str(option.get_item_metadata(option.selected))
+    profile_store.update_selected_loadout(changes)
+    profile_store.save_profile()
+    update_profile_status()
+
+func select_item_by_path(list: ItemList, path: String) -> bool:
+    for index in range(list.item_count):
+        if str(list.get_item_metadata(index)) == path:
+            list.select(index)
+            return true
+    return false
 
 func click() -> void:
     Sounds.play_2d(self, "assets/sounds/ui_click.wav", -12.0)
@@ -401,16 +583,76 @@ func fill_weapons() -> void:
         var path: String = folder + "/" + file_name
         if file_name.to_lower().ends_with(".gmcl"):
             for weapon_name in Gmdl.list_collection(path):
-                var idx: int = weapon_list.add_item("%s   (%s)" % [weapon_name, file_name])
-                weapon_list.set_item_metadata(idx, path + "#" + str(weapon_name))
+                add_weapon_entry(str(weapon_name), path + "#" + str(weapon_name), file_name)
         else:
             var display: String = read_display_name(path, "weapon")
             if display == "":
                 display = file_name.get_basename()
-            var idx: int = weapon_list.add_item("%s   (%s)" % [display, file_name])
-            weapon_list.set_item_metadata(idx, path)
-    if weapon_list.item_count > 0:
-        weapon_list.select(0)
+            add_weapon_entry(display, path, file_name)
+    select_first_unlocked_weapon()
+
+func add_weapon_entry(display: String, path: String, file_name: String) -> void:
+    var weapon_id := LoadoutCatalog.weapon_id_for_path(path)
+    var definition := LoadoutCatalog.weapon_definition(weapon_id)
+    var locked: bool = weapon_id != "" and not profile_store.is_weapon_unlocked(weapon_id)
+    var suffix := " · BLOQUEADA NIVEL %d" % int(definition.get("level", 1)) if locked else ""
+    var index := weapon_list.add_item("%s   (%s)%s" % [display, file_name, suffix])
+    weapon_list.set_item_metadata(index, path)
+    if locked:
+        weapon_list.set_item_disabled(index, true)
+
+func select_first_unlocked_weapon() -> void:
+    if weapon_list == null:
+        return
+    for index in range(weapon_list.item_count):
+        if not weapon_list.is_item_disabled(index):
+            weapon_list.select(index)
+            return
+
+func count_duplicate_names(names: Array) -> Dictionary:
+    var counts: Dictionary = {}
+    for raw_name in names:
+        var key: String = str(raw_name).strip_edges().to_lower()
+        if key.is_empty():
+            continue
+        counts[key] = int(counts.get(key, 0)) + 1
+    return counts
+
+func mark_global_duplicate_names() -> void:
+    var names: Array[String] = []
+    var entries: Array[Dictionary] = []
+    for list in [map_list, weapon_list]:
+        for index in range(list.item_count):
+            var text: String = list.get_item_text(index)
+            var separator: int = text.find("   (")
+            var display_name: String = text.substr(0, separator) if separator >= 0 else text
+            names.append(display_name)
+            entries.append({"list": list, "index": index, "name": display_name})
+    for option_value in attachment_options.values():
+        var option: OptionButton = option_value
+        for index in range(option.item_count):
+            var path: String = str(option.get_item_metadata(index))
+            if path.is_empty():
+                continue
+            var display_name: String = option.get_item_text(index).trim_suffix("  ⚠ NOMBRE DUPLICADO")
+            names.append(display_name)
+            entries.append({"option": option, "index": index, "name": display_name})
+    duplicate_resource_names = count_duplicate_names(names)
+    for entry in entries:
+        var key: String = str(entry["name"]).strip_edges().to_lower()
+        if int(duplicate_resource_names.get(key, 0)) <= 1:
+            continue
+        var index: int = int(entry["index"])
+        if entry.has("list"):
+            var list: ItemList = entry["list"]
+            var list_text: String = list.get_item_text(index)
+            if not list_text.contains("NOMBRE DUPLICADO"):
+                list.set_item_text(index, list_text + "  ⚠ NOMBRE DUPLICADO")
+        else:
+            var option: OptionButton = entry["option"]
+            var option_text: String = option.get_item_text(index)
+            if not option_text.contains("NOMBRE DUPLICADO"):
+                option.set_item_text(index, option_text + "  ⚠ NOMBRE DUPLICADO")
 
 func fill_attachments() -> void:
     for slot_name in attachment_options:
@@ -434,6 +676,8 @@ func fill_attachments() -> void:
     for att_file in files:
         var path: String = folder + "/" + att_file
         var slot_name: String = read_attachment_slot(path)
+        if slot_name == "grip":
+            slot_name = "underbarrel"
         if not attachment_options.has(slot_name):
             continue
         var display: String = read_display_name(path, "attachment")
@@ -444,6 +688,156 @@ func fill_attachments() -> void:
         var option: OptionButton = attachment_options[slot_name]
         option.add_item(display)
         option.set_item_metadata(option.item_count - 1, path)
+
+func fill_loadout_options() -> void:
+    var secondary: OptionButton = loadout_selectors["secondary"]
+    for entry in LoadoutCatalog.WEAPONS:
+        var item_id := str(entry["id"])
+        var locked: bool = not profile_store.is_weapon_unlocked(item_id)
+        var suffix := " · NIVEL %d" % int(entry.get("level", 1)) if locked else ""
+        secondary.add_item(str(entry["name"]) + suffix)
+        secondary.set_item_metadata(secondary.item_count - 1, item_id)
+        if locked:
+            secondary.set_item_disabled(secondary.item_count - 1, true)
+    secondary.select(0)
+    _fill_catalog_selector(loadout_selectors["melee"], LoadoutCatalog.MELEE, "id", "name")
+    _fill_catalog_selector(loadout_selectors["grenades"], LoadoutCatalog.GRENADES, "id", "name")
+    var skin: OptionButton = loadout_selectors["skin"]
+    for entry in LoadoutCatalog.SKINS:
+        var item_id := str(entry["id"])
+        var locked: bool = not profile_store.is_skin_unlocked(item_id)
+        var suffix := " · NIVEL %d" % int(entry.get("level", 1)) if locked else ""
+        skin.add_item(str(entry["name"]) + suffix)
+        skin.set_item_metadata(skin.item_count - 1, item_id)
+        if locked:
+            skin.set_item_disabled(skin.item_count - 1, true)
+    skin.select(0)
+    secondary_accessory_option.add_item("Ninguno")
+    secondary_accessory_option.set_item_metadata(0, "")
+    var seen_paths: Dictionary = {}
+    for option_value in attachment_options.values():
+        var option: OptionButton = option_value
+        for index in range(option.item_count):
+            var path := str(option.get_item_metadata(index))
+            if path.is_empty() or seen_paths.has(path):
+                continue
+            seen_paths[path] = true
+            secondary_accessory_option.add_item(option.get_item_text(index))
+            secondary_accessory_option.set_item_metadata(secondary_accessory_option.item_count - 1, path)
+    secondary_accessory_option.select(0)
+
+func _fill_catalog_selector(option: OptionButton, entries: Array, id_key: String, name_key: String) -> void:
+    for entry in entries:
+        option.add_item(str(entry.get(name_key, entry.get(id_key, ""))))
+        option.set_item_metadata(option.item_count - 1, str(entry.get(id_key, "")))
+    if option.item_count > 0:
+        option.select(0)
+
+func update_profile_status() -> void:
+    if profile_status_label == null or profile_store == null:
+        return
+    var profile: Dictionary = profile_store.get_profile()
+    profile_status_label.text = "PROGRESO  ·  NIVEL %d  ·  %d XP  ·  %d BAJAS" % [int(profile.get("level", 1)), int(profile.get("xp", 0)), int(profile.get("kills", 0))]
+
+func validate_selected_weapon() -> void:
+    if weapon_diag_label == null:
+        return
+    var path: String = selected_path(weapon_list)
+    if path == "":
+        weapon_diag_label.text = ""
+        return
+    var temp := Node3D.new()
+    var data: Dictionary = Gmdl.load_weapon(path, temp)
+    var issues: Array = data.get("diagnostics", [])
+    var messages: Array[String] = []
+    var selected: PackedInt32Array = weapon_list.get_selected_items()
+    if not selected.is_empty():
+        var selected_text: String = weapon_list.get_item_text(selected[0])
+        var separator: int = selected_text.find("   (")
+        var selected_name: String = selected_text.substr(0, separator) if separator >= 0 else selected_text
+        if int(duplicate_resource_names.get(selected_name.strip_edges().to_lower(), 0)) > 1:
+            messages.append("Nombre duplicado en mapas, armas o accesorios.")
+    for issue in issues:
+        messages.append("Línea %d: %s" % [int(issue.get("line", 0)), str(issue.get("message", ""))])
+        if messages.size() >= 3:
+            break
+    temp.free()
+    if messages.is_empty():
+        weapon_diag_label.text = "Validación del arma: sin errores de parser."
+        weapon_diag_label.add_theme_color_override("font_color", Color(0.45, 0.85, 0.65))
+    else:
+        weapon_diag_label.text = "Avisos de contenido: " + " · ".join(messages)
+        weapon_diag_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.32))
+
+func _show_weapon_comparison() -> void:
+    var primary_path := selected_path(weapon_list)
+    if primary_path.is_empty():
+        return
+    var popup := Window.new()
+    popup.title = "Comparativa de armas · Daño según distancia"
+    popup.size = Vector2i(720, 560)
+    popup.min_size = Vector2i(620, 500)
+    popup.close_requested.connect(popup.queue_free)
+    add_child(popup)
+    var margin := MarginContainer.new()
+    margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+    margin.add_theme_constant_override("margin_left", 20)
+    margin.add_theme_constant_override("margin_right", 20)
+    margin.add_theme_constant_override("margin_top", 18)
+    margin.add_theme_constant_override("margin_bottom", 18)
+    popup.add_child(margin)
+    var content := VBoxContainer.new()
+    content.add_theme_constant_override("separation", 12)
+    margin.add_child(content)
+    var reference_row := HBoxContainer.new()
+    reference_row.add_theme_constant_override("separation", 12)
+    reference_row.add_child(make_label("ARMA DE REFERENCIA", 13, COL_CYAN))
+    var reference_option := OptionButton.new()
+    style_option_button(reference_option)
+    reference_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    for index in range(weapon_list.item_count):
+        var path: String = str(weapon_list.get_item_metadata(index))
+        if path == primary_path:
+            continue
+        reference_option.add_item(weapon_list.get_item_text(index))
+        var item_index: int = reference_option.item_count - 1
+        reference_option.set_item_metadata(item_index, path)
+    if reference_option.item_count == 0:
+        reference_option.add_item(weapon_list.get_item_text(weapon_list.get_selected_items()[0]))
+        var fallback_index: int = reference_option.item_count - 1
+        reference_option.set_item_metadata(fallback_index, primary_path)
+    reference_option.select(0)
+    reference_row.add_child(reference_option)
+    content.add_child(reference_row)
+    var stats_label := make_label("", 14, COL_TEXT)
+    stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    content.add_child(stats_label)
+    var chart: Control = ComparisonChartScript.new()
+    chart.custom_minimum_size = Vector2(660, 340)
+    chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content.add_child(chart)
+    var primary_name := weapon_list.get_item_text(weapon_list.get_selected_items()[0])
+    var update_comparison := func() -> void:
+        if reference_option.item_count == 0:
+            return
+        var reference_path := str(reference_option.get_item_metadata(reference_option.selected))
+        var primary_data := _load_comparison_data(primary_path)
+        var reference_data := _load_comparison_data(reference_path)
+        var reference_name := reference_option.get_item_text(reference_option.selected)
+        stats_label.text = "%s  ·  daño %d → %d  ·  %d RPM  ·  cargador %d\n%s  ·  daño %d → %d  ·  %d RPM  ·  cargador %d" % [
+            primary_name, roundi(float(primary_data.get("damage", 0.0))), roundi(float(primary_data.get("damage_min", 0.0))), roundi(float(primary_data.get("rpm", 0.0))), int(primary_data.get("mag", 0)),
+            reference_name, roundi(float(reference_data.get("damage", 0.0))), roundi(float(reference_data.get("damage_min", 0.0))), roundi(float(reference_data.get("rpm", 0.0))), int(reference_data.get("mag", 0)),
+        ]
+        chart.call("set_series", primary_name, primary_data, reference_name, reference_data)
+    reference_option.item_selected.connect(func(_index: int) -> void: update_comparison.call())
+    update_comparison.call()
+    popup.popup_centered(Vector2i(720, 560))
+
+func _load_comparison_data(path: String) -> Dictionary:
+    var holder := Node3D.new()
+    var data: Dictionary = Gmdl.load_weapon(path, holder)
+    holder.free()
+    return data
 
 func read_attachment_slot(path: String) -> String:
     var file := FileAccess.open(path, FileAccess.READ)
@@ -484,6 +878,7 @@ func _on_play() -> void:
     var weapon_path: String = selected_path(weapon_list)
     if map_path == "" or weapon_path == "":
         return
+    persist_selected_loadout()
     click()
     var attachments: Array = []
     for slot_name in attachment_options:
@@ -491,4 +886,13 @@ func _on_play() -> void:
         var path: String = str(option.get_item_metadata(option.selected))
         if path != "":
             attachments.append(path)
-    emit_signal("start_game", map_path, weapon_path, selected_team, int(bots_slider.value), difficulty_option.get_selected_id(), attachments)
+    var loadout: Dictionary = profile_store.get_selected_loadout()
+    loadout["primary_path"] = weapon_path
+    loadout["secondary_path"] = LoadoutCatalog.weapon_path(str(loadout.get("secondary", "")))
+    loadout["secondary_accessories"] = []
+    if secondary_accessory_option.selected >= 0:
+        var secondary_path := str(secondary_accessory_option.get_item_metadata(secondary_accessory_option.selected))
+        if secondary_path != "":
+            loadout["secondary_accessories"].append(secondary_path)
+    var game_mode := "gun_game" if game_mode_option.get_selected_id() == 1 else "classic"
+    emit_signal("start_game", map_path, weapon_path, selected_team, int(bots_slider.value), difficulty_option.get_selected_id(), attachments, loadout, game_mode)

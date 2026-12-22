@@ -1,14 +1,9 @@
-# Formato .gmcl (coleccion de armas)
+# Formato `.gmcl` — colección de armas
 
-Un `.gmcl` guarda varias armas en un solo archivo, con la misma
-sintaxis que el `.gmdl` dentro de cada bloque. Va en `weapons/` y en
-el menu cada arma del pack sale como entrada propia.
+Un `.gmcl` almacena varias armas en un archivo dentro de `weapons/`. El menú muestra cada arma del pack como una opción independiente. Los materiales definidos antes del primer bloque `weapon` se comparten.
 
 ```text
 collection "Pack PF"
-
-# Materiales compartidos: todo lo que va antes de la primera arma
-# vale para todas. Un material redefinido dentro de un arma gana.
 material gunmetal color 0.12 0.13 0.15 rough 0.55 metal 0.55
 material polymer color 0.08 0.08 0.09 rough 0.9
 
@@ -29,14 +24,8 @@ part cyl steel pos 0 0.04 -0.52 radius 0.016 height 0.55 rot 90 0 0
 end
 ```
 
-Reglas:
+Cada arma empieza con `weapon "Nombre"` y termina con `end` o con el siguiente `weapon`. Dentro del bloque se usa la sintaxis `.gmdl`: stats, modos/ciclos/recarga, sonidos, ataques especiales, efectos, poses, grupos, animaciones, slots, materiales y piezas. Una redefinición de material dentro del arma prevalece para ese bloque.
 
-- Cada arma empieza con `weapon "Nombre"` y termina con `end`
-  (o al empezar la siguiente).
-- Dentro del bloque vale todo lo del `.gmdl`: `stat`, `sound`,
-  `muzzle`, `sight`, `eject`, `pose`, `slot`, `anim`, `group`,
-  `part`, `material` propio.
-- Los `material` de antes de la primera arma son compartidos.
-- Los nombres deben ser unicos dentro del pack: el menu y el motor
-  identifican cada arma como `archivo.gmcl#Nombre`.
-- Sin selector, un `.gmcl` carga su primera arma.
+El selector interno identifica una entrada como `archivo.gmcl#Nombre`; sin selector, el loader usa la primera arma. El menú escanea colecciones al construirse; volver al menú las vuelve a descubrir. Cada arma de la colección participa en el registro global de nombres visibles junto con mapas, armas sueltas y accesorios; las colisiones se marcan sin distinguir mayúsculas.
+
+Consulta [`GMDL_FORMAT.md`](GMDL_FORMAT.md) para la lista de comandos y [`GMAT_FORMAT.md`](GMAT_FORMAT.md) para accesorios.

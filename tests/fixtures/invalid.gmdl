@@ -1,0 +1,7 @@
+weapon "Invalid Fixture"
+stat damage nope
+stat unknown_stat 12
+stat ammo_type magic
+slot optic pos 0 0 0
+slot optic pos 0 0 0
+requires sight

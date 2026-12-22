@@ -1,0 +1,8 @@
+weapon "Special Attacks Fixture"
+stat mag 7
+stat chamber 1
+modes semi burst
+grenade damage 76 radius 4.5 fuse 2.2 speed 10 count 2
+melee damage 40 range 2.1 cooldown 0.65
+material black color 0.04 0.04 0.04
+part box black pos 0 0 0 size 0.1 0.1 0.1

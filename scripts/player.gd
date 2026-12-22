@@ -6,8 +6,10 @@ extends CharacterBody3D
 signal died(victim_team: String, killer_team: String, killer_name: String, victim_name: String)
 
 const WeaponScript := preload("res://scripts/weapon.gd")
+const Gmdl := preload("res://scripts/gmdl.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const Sounds := preload("res://scripts/sounds.gd")
+const LoadoutCatalog := preload("res://scripts/loadout_catalog.gd")
 
 enum Stance { STAND, CROUCH, PRONE }
 
@@ -40,6 +42,14 @@ var spawn_points: Array = []
 var team := "A"
 var weapon_path := "res://weapons/ak12.gmdl"
 var weapon_attachments: Array = []
+var primary_weapon_path := ""
+var primary_weapon_attachments: Array = []
+var secondary_weapon_path := "res://weapons/mp5.gmdl"
+var secondary_weapon_attachments: Array = []
+var loadout_data: Dictionary = {}
+var gun_game_mode := false
+var active_weapon_slot := 1
+var weapon_states: Dictionary = {}
 var zones: Array = []
 var step_distance := 0.0
 var current_zone_type := ""
@@ -47,6 +57,7 @@ var health := 100.0
 var max_health := 100.0
 var dead := false
 var respawn_timer := 0.0
+var spawn_protection_timer := 0.0
 var score_a := 0
 var score_b := 0
 var sprint_latched := false
@@ -97,13 +108,21 @@ func now() -> float:
 func _ready() -> void:
     collision_layer = 2
     collision_mask = 1
+    spawn_protection_timer = 1.5
     floor_snap_length = 0.42
     floor_max_angle = deg_to_rad(52.0)
     build_body()
+    primary_weapon_path = str(loadout_data.get("primary_path", weapon_path))
+    primary_weapon_attachments = weapon_attachments.duplicate()
+    secondary_weapon_path = str(loadout_data.get("secondary_path", secondary_weapon_path))
+    secondary_weapon_attachments = loadout_data.get("secondary_accessories", []).duplicate()
+    weapon_path = primary_weapon_path
     weapon = WeaponScript.new()
     weapon.name = "Weapon"
     head.add_child(weapon)
     weapon.setup(camera, self, weapon_path, team, weapon_attachments)
+    configure_special_attacks(weapon)
+    apply_weapon_skin(weapon)
     hud = HudScript.new()
     hud.name = "HUD"
     add_child(hud)
@@ -118,10 +137,18 @@ func show_message(text: String) -> void:
     if hud:
         hud.show_message(text)
 
-func show_hitmarker() -> void:
-    Sounds.play_2d(self, "assets/sounds/hitmarker.wav", -14.0)
+func show_hitmarker(headshot: bool = false, eliminated: bool = false, damage: float = 0.0, hit_pos: Vector3 = Vector3.ZERO) -> void:
+    var sound_action := "kill" if eliminated else ("headshot" if headshot else "hit")
+    var path: String = str(weapon.sound_paths.get(sound_action, ""))
+    if path == "":
+        path = "assets/sounds/hitmarker.wav"
+    Sounds.play_2d(self, path, -14.0 if not eliminated else -9.0, 1.0)
     if hud:
-        hud.show_hitmarker()
+        hud.show_hitmarker(headshot, eliminated, damage, hit_pos)
+
+func show_killfeed(killer_name: String, victim_name: String, headshot: bool = false) -> void:
+    if hud:
+        hud.add_killfeed(killer_name, victim_name, headshot)
 
 func heal(amount: float) -> void:
     if dead:
@@ -147,13 +174,14 @@ func zone_at(pos: Vector3) -> Dictionary:
 func is_alive() -> bool:
     return not dead and health > 0.0
 
-func take_damage(amount: float, attacker_team: String, attacker_name: String, _hit_pos: Vector3) -> bool:
-    if dead or attacker_team == team:
+func take_damage(amount: float, attacker_team: String, attacker_name: String, _hit_pos: Vector3, attacker_pos: Vector3 = Vector3.ZERO) -> bool:
+    if dead or attacker_team == team or spawn_protection_timer > 0.0:
         return false
     health -= amount
     Sounds.play_2d(self, "assets/sounds/hurt.wav", -9.0, randf_range(0.92, 1.08))
     if hud:
-        hud.flash_damage()
+        var attacker_local: Vector3 = to_local(attacker_pos) if attacker_pos != Vector3.ZERO else Vector3.ZERO
+        hud.flash_damage(atan2(attacker_local.x, -attacker_local.z))
     if health <= 0.0:
         die(attacker_team, attacker_name)
     return true
@@ -343,10 +371,27 @@ func _unhandled_input(event: InputEvent) -> void:
                     jump_buffer = 0.12
                 KEY_R:
                     weapon.start_reload(vaulting or on_ladder)
+                KEY_E:
+                    interact_with_world()
+                KEY_F3:
+                    hud.damage_number_enabled = not hud.damage_number_enabled
+                    show_message("Números de daño: %s" % ("sí" if hud.damage_number_enabled else "no"))
                 KEY_T:
                     reset_to_spawn()
+                KEY_1:
+                    switch_weapon_slot(1)
+                KEY_2:
+                    switch_weapon_slot(2)
                 KEY_V:
                     weapon.toggle_fire_mode()
+                KEY_I:
+                    if not weapon.reloading and not sliding and not diving:
+                        weapon.inspect_timer = 1.35
+                        weapon.play_piece_animation("inspect")
+                KEY_G:
+                    weapon.throw_grenade()
+                KEY_B:
+                    weapon.melee_attack()
                 KEY_Q:
                     aim_toggled = not aim_toggled
                 KEY_H:
@@ -359,6 +404,123 @@ func _unhandled_input(event: InputEvent) -> void:
                     hud.set_help_visible(true)
         if not key_event.pressed and key_event.keycode == KEY_W:
             sprint_latched = false
+
+func interact_with_world() -> void:
+    var origin: Vector3 = camera.global_position
+    var hit: Dictionary = raycast(origin, origin + -camera.global_transform.basis.z * 3.0)
+    if hit.is_empty():
+        return
+    var collider: Object = hit.get("collider")
+    if collider and collider.has_method("interact"):
+        collider.call("interact", self)
+
+func reload_weapon_content() -> bool:
+    var base_path: String = weapon_path.get_slice("#", 0)
+    if not FileAccess.file_exists(base_path):
+        show_message("Recarga cancelada: no existe %s" % base_path.get_file())
+        return false
+    if base_path.to_lower().ends_with(".gmcl"):
+        var selector: String = weapon_path.get_slice("#", 1)
+        if selector != "" and selector not in Gmdl.list_collection(base_path):
+            show_message("El arma equipada ya no existe en su colección")
+            return false
+    var old_ammo: int = weapon.ammo
+    var old_reserve: int = weapon.reserve_ammo
+    var old_mode: String = weapon.fire_mode_name
+    var fresh = WeaponScript.new()
+    fresh.name = "Weapon"
+    head.add_child(fresh)
+    fresh.setup(camera, self, weapon_path, team, weapon_attachments)
+    configure_special_attacks(fresh)
+    apply_weapon_skin(fresh)
+    fresh.ammo = mini(old_ammo, fresh.total_capacity())
+    fresh.reserve_ammo = mini(old_reserve, fresh.reserve_max)
+    if fresh.modes.has(old_mode):
+        fresh.fire_mode_name = old_mode
+        fresh.fire_mode_auto = old_mode == "auto"
+    weapon.queue_free()
+    weapon = fresh
+    return true
+
+func configure_special_attacks(target_weapon) -> void:
+    var melee: Dictionary = LoadoutCatalog.melee_definition(str(loadout_data.get("melee", "knife")))
+    if not melee.is_empty():
+        target_weapon.melee_damage = float(melee.get("damage", target_weapon.melee_damage))
+        target_weapon.melee_range = float(melee.get("range", target_weapon.melee_range))
+        target_weapon.melee_cooldown = float(melee.get("cooldown", target_weapon.melee_cooldown))
+    var grenade: Dictionary = LoadoutCatalog.grenade_definition(str(loadout_data.get("grenades", "frag")))
+    if not grenade.is_empty():
+        target_weapon.grenade_damage = float(grenade.get("damage", target_weapon.grenade_damage))
+        target_weapon.grenade_radius = float(grenade.get("radius", target_weapon.grenade_radius))
+        target_weapon.grenade_fuse = float(grenade.get("fuse", target_weapon.grenade_fuse))
+        target_weapon.grenade_speed = float(grenade.get("speed", target_weapon.grenade_speed))
+        target_weapon.grenade_capacity = maxi(0, int(grenade.get("count", target_weapon.grenade_capacity)))
+        target_weapon.grenade_count = target_weapon.grenade_capacity
+
+func apply_weapon_skin(target_weapon) -> void:
+    var skin: Dictionary = LoadoutCatalog.skin_definition(str(loadout_data.get("skin", "default")))
+    if not skin.is_empty() and target_weapon.has_method("apply_skin_tint"):
+        target_weapon.call("apply_skin_tint", skin.get("tint", Color.WHITE))
+
+func weapon_state_key(slot: int, path: String) -> String:
+    return "%d:%s" % [slot, path]
+
+func switch_weapon_slot(slot: int, notify: bool = true) -> bool:
+    if slot not in [1, 2] or (slot == 2 and gun_game_mode):
+        return false
+    var target_path := primary_weapon_path if slot == 1 else secondary_weapon_path
+    var target_attachments: Array = primary_weapon_attachments if slot == 1 else secondary_weapon_attachments
+    if target_path.is_empty():
+        return false
+    var result := equip_weapon(target_path, target_attachments, slot, notify)
+    return result
+
+func equip_weapon(target_path: String, target_attachments: Array, slot: int, notify: bool = true) -> bool:
+    var base_path := target_path.get_slice("#", 0)
+    if not FileAccess.file_exists(base_path):
+        return false
+    if weapon_path == target_path and weapon_attachments == target_attachments:
+        active_weapon_slot = slot
+        return true
+    var remaining_grenades := int(weapon.grenade_count) if weapon != null else -1
+    if weapon != null:
+        weapon_states[weapon_state_key(active_weapon_slot, weapon_path)] = {
+            "ammo": int(weapon.ammo),
+            "reserve": int(weapon.reserve_ammo),
+            "fire_mode": str(weapon.fire_mode_name),
+        }
+    var fresh = WeaponScript.new()
+    fresh.name = "Weapon"
+    head.add_child(fresh)
+    fresh.setup(camera, self, target_path, team, target_attachments)
+    configure_special_attacks(fresh)
+    apply_weapon_skin(fresh)
+    if remaining_grenades >= 0:
+        fresh.grenade_count = mini(remaining_grenades, fresh.grenade_capacity)
+    var state_key := weapon_state_key(slot, target_path)
+    if weapon_states.has(state_key):
+        var state: Dictionary = weapon_states[state_key]
+        fresh.ammo = clampi(int(state.get("ammo", fresh.ammo)), 0, fresh.total_capacity())
+        fresh.reserve_ammo = clampi(int(state.get("reserve", fresh.reserve_ammo)), 0, fresh.reserve_max)
+        var saved_mode := str(state.get("fire_mode", ""))
+        if fresh.modes.has(saved_mode):
+            fresh.fire_mode_name = saved_mode
+            fresh.fire_mode_auto = saved_mode == "auto"
+    var old_weapon = weapon
+    weapon = fresh
+    weapon_path = target_path
+    weapon_attachments = target_attachments.duplicate()
+    active_weapon_slot = slot
+    if old_weapon != null:
+        old_weapon.queue_free()
+    if notify:
+        show_message("Arma %d · %s" % [slot, str(fresh.weapon_name)])
+    return true
+
+func set_gun_game_weapon(target_path: String) -> bool:
+    primary_weapon_path = target_path
+    primary_weapon_attachments = []
+    return equip_weapon(target_path, [], 1, true)
 
 func toggle_fullscreen() -> void:
     var mode: int = DisplayServer.window_get_mode()
@@ -726,6 +888,7 @@ func update_ladder(delta: float, input_dir: Vector2) -> bool:
     return true
 
 func reset_to_spawn() -> void:
+    spawn_protection_timer = 1.5
     if not spawn_points.is_empty():
         var entry: Dictionary = spawn_points[randi() % spawn_points.size()]
         spawn_position = entry["position"]
@@ -763,6 +926,7 @@ func physics_step(delta: float) -> void:
             target_stance = Stance.PRONE
         pending_stance = -1
         set_stance(target_stance)
+    spawn_protection_timer = maxf(0.0, spawn_protection_timer - delta)
     jump_buffer = maxf(0.0, jump_buffer - delta)
     slide_cooldown = maxf(0.0, slide_cooldown - delta)
     land_boost_window = maxf(0.0, land_boost_window - delta)
@@ -813,7 +977,8 @@ func physics_step(delta: float) -> void:
     current_aiming = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or aim_toggled) and not sliding and not diving
     if current_aiming:
         sprint_latched = false
-    weapon.update_weapon(delta, started, current_aiming, sliding or diving, grounded_now, horizontal_speed(), vaulting or on_ladder)
+    var sprinting_for_weapon: bool = sprint_input() and input_dir.length() > 0.1 and not current_aiming and stance == Stance.STAND and not sliding
+    weapon.update_weapon(delta, started, current_aiming, sliding or diving, grounded_now, horizontal_speed(), vaulting or on_ladder, sprinting_for_weapon)
     if weapon.consume_fired():
         sprint_latched = false
     pitch = clampf(pitch + weapon.consume_pitch_kick(), -1.45, 1.45)
@@ -839,7 +1004,7 @@ func physics_step(delta: float) -> void:
         if slide_timer <= 0.0 or new_speed < 2.35:
             end_slide()
     elif grounded_now:
-        var target_speed: float = WALK_SPEED
+        var target_speed: float = WALK_SPEED * weapon.walk_mult
         if stance == Stance.CROUCH:
             target_speed = CROUCH_SPEED
         elif stance == Stance.PRONE:
@@ -926,7 +1091,7 @@ func update_camera(delta: float, input_dir: Vector2) -> void:
     var speed_now: float = horizontal_speed()
     if is_on_floor() and speed_now > 0.6 and not sliding:
         bob_time += delta * speed_now * 1.55
-    var bob_amount: float = 0.25 if current_aiming else 1.0
+    var bob_amount: float = (0.25 if current_aiming else 1.0) * weapon.bob_mult
     if stance != Stance.STAND:
         bob_amount *= 0.55
     var bob := Vector3(cos(bob_time) * 0.012, sin(bob_time * 2.0) * 0.010, 0.0) * bob_amount
@@ -934,11 +1099,14 @@ func update_camera(delta: float, input_dir: Vector2) -> void:
     var target_pos: Vector3 = weapon.hip_pos
     var target_rot: Vector3 = weapon.hip_rot
     if current_aiming:
-        target_pos = weapon.ads_pos
-        target_rot = weapon.ads_rot
+        target_pos = weapon.hip_pos.lerp(weapon.ads_pos, weapon.ads_alpha)
+        target_rot = weapon.hip_rot.lerp(weapon.ads_rot, weapon.ads_alpha)
+    elif weapon.inspect_timer > 0.0:
+        target_pos = weapon.inspect_pos
+        target_rot = weapon.inspect_rot
     elif current_sprinting:
-        target_pos = weapon.hip_pos + Vector3(0.07, -0.095, 0.04)
-        target_rot = Vector3(0.28, -0.38, 0.10)
+        target_pos = weapon.sprint_pos
+        target_rot = weapon.sprint_rot
     elif sliding:
         target_pos = weapon.hip_pos + Vector3(0.04, -0.065, 0.02)
         target_rot = Vector3(0.16, -0.22, 0.16)
@@ -962,8 +1130,8 @@ func update_camera(delta: float, input_dir: Vector2) -> void:
     target_pos.z += weapon.recoil_kick
     target_rot.x -= weapon.recoil_kick * 0.9
     target_rot.z += weapon.recoil_kick * weapon.anim_shoot_roll * 10.0
-    weapon.position = weapon.position.lerp(target_pos + bob + Vector3(sway.x, -sway.y, 0.0), minf(1.0, delta * 13.0))
-    weapon.rotation = weapon.rotation.lerp(target_rot + Vector3(0.0, sway.x * 1.3, sway.x * 0.7), minf(1.0, delta * 11.0))
+    weapon.position = weapon.position.lerp(target_pos + bob + Vector3(sway.x, -sway.y, 0.0) * weapon.sway_mult, minf(1.0, delta * 13.0))
+    weapon.rotation = weapon.rotation.lerp(target_rot + Vector3(0.0, sway.x * 1.3, sway.x * 0.7) * weapon.sway_mult, minf(1.0, delta * 11.0))
 
 func state_name() -> String:
     if vaulting:
@@ -981,4 +1149,4 @@ func state_name() -> String:
     return stance_name()
 
 func update_hud() -> void:
-    hud.update_info(state_name(), stance_name(), horizontal_speed(), velocity.y, is_on_floor(), sliding or diving or vaulting or on_ladder, weapon.weapon_name, weapon.ammo, weapon.reserve_ammo, weapon.fire_mode_auto, weapon.reloading, health, max_health, team, score_a, score_b, dead, respawn_timer)
+    hud.update_info(state_name(), stance_name(), horizontal_speed(), velocity.y, is_on_floor(), sliding or diving or vaulting or on_ladder, weapon.weapon_name, weapon.ammo, weapon.reserve_ammo, weapon.fire_mode_name, weapon.reloading, health, max_health, team, score_a, score_b, dead, respawn_timer)

@@ -14,6 +14,13 @@ var crosshair_label: Label
 var damage_rect: ColorRect
 var health_bar: ProgressBar
 var health_fill_style: StyleBoxFlat
+var killfeed_label: Label
+var damage_label: Label
+var damage_direction_label: Label
+var damage_number_enabled := true
+var damage_number_timer := 0.0
+var direction_timer := 0.0
+var killfeed_lines: Array[String] = []
 var message_panel: PanelContainer
 var help_panel: PanelContainer
 var scoreboard_panel: PanelContainer
@@ -54,11 +61,31 @@ func show_message(text: String) -> void:
         message_timer = 3.2
         message_panel.visible = text != ""
 
-func show_hitmarker() -> void:
-    hitmarker_timer = 0.14
+func show_hitmarker(headshot: bool = false, eliminated: bool = false, damage: float = 0.0, _hit_pos: Vector3 = Vector3.ZERO) -> void:
+    hitmarker_timer = 0.22 if eliminated else 0.16
+    if crosshair_label:
+        crosshair_label.text = "X" if eliminated else ("+" if headshot else "x")
+    if damage_number_enabled and damage_label and damage > 0.0:
+        damage_label.text = "%d%s" % [roundi(damage), "  ·  HEADSHOT" if headshot else ""]
+        damage_label.visible = true
+        damage_number_timer = 0.9
 
-func flash_damage() -> void:
+func add_killfeed(killer_name: String, victim_name: String, headshot: bool = false) -> void:
+    killfeed_lines.push_front("%s  >  %s%s" % [killer_name, victim_name, "  HS" if headshot else ""])
+    while killfeed_lines.size() > 5:
+        killfeed_lines.pop_back()
+    if killfeed_label:
+        killfeed_label.text = "\n".join(killfeed_lines)
+        killfeed_label.visible = true
+
+func flash_damage(direction: float = 0.0) -> void:
     damage_alpha = minf(0.45, damage_alpha + 0.22)
+    if damage_direction_label:
+        var labels := ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"]
+        var index: int = posmod(roundi(direction / (PI / 4.0)), 8)
+        damage_direction_label.text = labels[index]
+        damage_direction_label.visible = true
+        direction_timer = 0.55
 
 func _process(delta: float) -> void:
     if message_timer > 0.0:
@@ -68,19 +95,23 @@ func _process(delta: float) -> void:
             message_panel.visible = false
     if hitmarker_timer > 0.0:
         hitmarker_timer -= delta
-    if crosshair_label:
-        if hitmarker_timer > 0.0:
-            crosshair_label.text = "x"
-            crosshair_label.label_settings.font_color = Color(1.0, 0.35, 0.25)
-        else:
-            crosshair_label.text = "+"
-            crosshair_label.label_settings.font_color = Color(0.9, 1.0, 0.95)
+    if crosshair_label and hitmarker_timer <= 0.0:
+        crosshair_label.text = "+"
+        crosshair_label.label_settings.font_color = Color(0.9, 1.0, 0.95)
+    if damage_number_timer > 0.0:
+        damage_number_timer -= delta
+        if damage_number_timer <= 0.0 and damage_label:
+            damage_label.visible = false
+    if direction_timer > 0.0:
+        direction_timer -= delta
+        if direction_timer <= 0.0 and damage_direction_label:
+            damage_direction_label.visible = false
     if damage_alpha > 0.0:
         damage_alpha = maxf(0.0, damage_alpha - delta * 0.9)
     if damage_rect:
         damage_rect.color = Color(0.85, 0.08, 0.05, damage_alpha)
 
-func update_info(state_text: String, stance_text: String, speed: float, vertical: float, grounded: bool, show_state: bool, weapon_name: String, ammo: int, reserve: int, auto_mode: bool, reloading: bool, health: float, max_health: float, team: String, score_a: int, score_b: int, dead: bool, respawn_in: float) -> void:
+func update_info(state_text: String, stance_text: String, speed: float, vertical: float, grounded: bool, show_state: bool, weapon_name: String, ammo: int, reserve: int, fire_mode: String, reloading: bool, health: float, max_health: float, team: String, score_a: int, score_b: int, dead: bool, respawn_in: float) -> void:
     if debug_label == null:
         return
     debug_label.text = "ESTADO  %s\nPOSTURA  %s\nVELOCIDAD  %.2f m/s  ·  %.1f studs/s\nVERTICAL  %.2f m/s\nEN SUELO  %s" % [state_text, stance_text, speed, speed / 0.35, vertical, "sí" if grounded else "no"]
@@ -88,9 +119,12 @@ func update_info(state_text: String, stance_text: String, speed: float, vertical
         state_label.text = "REAPARICIÓN EN  %.0f" % ceil(respawn_in)
     else:
         state_label.text = state_text if show_state else ""
-    var mode_text: String = "AUTO" if auto_mode else "SEMI"
+    var mode_text: String = fire_mode.to_upper()
     ammo_weapon_label.text = "%s   ·   %s" % [weapon_name.to_upper(), "RECARGANDO" if reloading else mode_text]
     ammo_label.text = "%02d   /   %03d" % [ammo, reserve]
+    ammo_label.label_settings.font_color = Color(1.0, 0.35, 0.30) if ammo <= 5 else COL_TEXT
+    if ammo <= 5 and not reloading:
+        ammo_weapon_label.text += "   ·   MUNICIÓN BAJA"
     health_label.text = "♥  %03d / %03d" % [int(ceil(maxf(0.0, health))), int(ceil(max_health))]
     var health_frac: float = clampf(health / maxf(1.0, max_health), 0.0, 1.0)
     health_label.label_settings.font_color = Color(1.0, 0.35, 0.30) if health_frac < 0.35 else COL_TEXT
@@ -177,6 +211,18 @@ func _ready() -> void:
     crosshair_label = make_label("+", 28, Color(0.9, 1.0, 0.95))
     place_label(crosshair_label, 0.5, 0.5, 0.5, 0.5, Vector4(-25, -25, 25, 25), HORIZONTAL_ALIGNMENT_CENTER)
     add_child(crosshair_label)
+    damage_label = make_label("", 15, Color(1.0, 0.82, 0.38))
+    place_label(damage_label, 0.5, 0.5, 0.5, 0.5, Vector4(-110, 24, 110, 54), HORIZONTAL_ALIGNMENT_CENTER)
+    damage_label.visible = false
+    add_child(damage_label)
+    damage_direction_label = make_label("↑", 32, Color(1.0, 0.28, 0.22))
+    place_label(damage_direction_label, 0.5, 0.5, 0.5, 0.5, Vector4(-22, -72, 22, -34), HORIZONTAL_ALIGNMENT_CENTER)
+    damage_direction_label.visible = false
+    add_child(damage_direction_label)
+    killfeed_label = make_label("", 14, Color(1.0, 0.9, 0.75))
+    place_label(killfeed_label, 1.0, 0.0, 1.0, 0.0, Vector4(-318, 92, -20, 226), HORIZONTAL_ALIGNMENT_RIGHT)
+    killfeed_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+    add_child(killfeed_label)
 
     var debug_panel := make_panel(Color(0.02, 0.035, 0.055, 0.82))
     place_control(debug_panel, 0.0, 0.0, 0.0, 0.0, Vector4(18, 16, 300, 150))
@@ -243,7 +289,7 @@ func _ready() -> void:
     help_rule.color = Color(0.15, 0.27, 0.39)
     help_rule.custom_minimum_size = Vector2(0, 1)
     help_body.add_child(help_rule)
-    help_label = make_label("Haz clic para jugar\nShift o doble W: sprint · C: crouch / slide · C C: prone\nCtrl: prone / slide · X: stance o dive · Z: stand o dive\nEspacio: salto / vault · Shift+Z: dive · Espacio+Z: super jump\nLMB: disparar · RMB o Q: apuntar · R: recargar · V: auto/semi\nM: menú · T: reaparecer · H: ayuda · Mantén Tab: marcador de equipos · F/F11: pantalla completa", 17, COL_TEXT)
+    help_label = make_label("Haz clic para jugar\nShift o doble W: sprint · C: crouch / slide · C C: prone\nCtrl: prone / slide · X: stance o dive · Z: stand o dive\nEspacio: salto / vault · Shift+Z: dive · Espacio+Z: super jump\nLMB: disparar · RMB o Q: apuntar · R: recargar · V: cambiar modo\nG: granada · B: melee · I: inspeccionar · F6: recargar mapa y arma\nM: menú · T: reaparecer · H: ayuda · Mantén Tab: marcador · F/F11: pantalla completa", 17, COL_TEXT)
     help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     help_body.add_child(help_label)
     help_panel.visible = true
