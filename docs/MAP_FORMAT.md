@@ -34,11 +34,14 @@ stairs concrete pos 6 1 -4 size 3 2 6 steps 6
 cylinder concrete pos 8 1.5 -8 radius 0.6 height 3 sides 12
 sphere marble pos 0 6 0 radius 2
 cone roof_tiles pos 20 9 20 radius 5 height 4 sides 14
+model assets/third_party/shooter-asset-library/q-downtown-building-large-2.glb pos -33 0 -22 rot 0 0 0 scale 1 1 1 name bloque_noroeste
 ```
 
 `texture` toma ruta desde `res://`; `color` define material plano. `rough`, `metal`, `alpha`, `surface` y `resistance` pueden acompañar materiales. `glow` y `glow_range` en `color` emiten y crean una luz local omni pequeña; la emisión no es una fuente de luz sin `glow_range`. `surface` y `resistance` se guardan como metadatos para impactos/penetración; no generan un sistema completo de sonidos por superficie.
 
 `box`, `wedge`, `stairs`, `cylinder`, `sphere`, `cone`, `clip` y `bulletclip` son geometría y colisión salvo `nocollide`. `clip` bloquea todo; `bulletclip` bloquea disparos pero deja pasar cuerpos. Las caras UV aceptan `uv`, `uvrot` y `uvface`: `top`, `bottom`, `front`, `back`, `left`, `right`, `slope`; aliases `side`, `ends` y `all`.
+
+`model <ruta> pos x y z [rot x y z] [scale x y z] [name id] [nocollide]` carga una escena local `.glb`, `.gltf` o `.tscn`; la ruta puede empezar por `res://` o ser relativa a la raíz del proyecto. Si se omite `rot` o `scale`, se usan cero y `(1, 1, 1)`; los tres componentes de escala deben ser positivos. Por defecto el parser añade un `StaticBody3D` en capa 1 y un `BoxShape3D` que contiene la unión de las AABB locales de sus `MeshInstance3D`; sirve como bloqueo aproximado para edificios y bake de navmesh, no como colisión detallada ni como acceso a interiores. `nocollide` conserva solo lo visual. Los modelos importados no se fusionan en el batching estático.
 
 Al terminar de construir el mapa, el batching estático procesa `box`, `wedge`, `stairs`, `cylinder`, `sphere` y `cone`. Agrupa por recurso de material y celda espacial de 24×12×24 m; las mallas idénticas usan `MultiMesh` y las demás se fusionan con `SurfaceTool`. Oculta solo las mallas fuente: conserva sus colisionadores y las transformaciones de sus padres. Los objetos con `name`, materiales emisivos/glow y materiales transparentes se excluyen. No se aplica a geometría dinámica ni a los demás comandos.
 

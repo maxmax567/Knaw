@@ -576,7 +576,7 @@ func update_weapon(delta: float, started: bool, aiming: bool, unstable: bool, gr
         reload_timer -= delta
         if reload_timer <= 0.0:
             finish_reload()
-    var fire_held: bool = started and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    var fire_held: bool = bool(owner_body.call("network_fire_held")) if owner_body and owner_body.has_method("network_fire_held") else (started and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
     var current_mode: String = fire_mode_name
     var want_fire: bool = fire_held and (current_mode == "auto" or (current_mode == "semi" and not prev_fire_held))
     if current_mode == "burst" and fire_held and not prev_fire_held and burst_remaining <= 0:
@@ -601,6 +601,8 @@ func update_weapon(delta: float, started: bool, aiming: bool, unstable: bool, gr
             fire_timer = 0.25
 
 func throw_grenade() -> bool:
+    if not can_apply_network_damage():
+        return false
     if grenade_count <= 0 or effects_parent == null or camera == null:
         return false
     grenade_count -= 1
@@ -613,6 +615,8 @@ func throw_grenade() -> bool:
     return true
 
 func melee_attack() -> bool:
+    if not can_apply_network_damage():
+        return false
     if melee_timer > 0.0 or camera == null:
         return false
     melee_timer = maxf(0.08, melee_cooldown)
@@ -646,6 +650,11 @@ func damage_at(dist: float) -> float:
         return damage_min
     var frac: float = (dist - falloff_start) / maxf(0.01, falloff_end - falloff_start)
     return lerpf(damage, damage_min, frac)
+
+func can_apply_network_damage() -> bool:
+    if owner_body and owner_body.get("networked") == true and owner_body.get("network_authority") != true:
+        return false
+    return true
 
 func shoot(aiming: bool, unstable: bool, grounded: bool, speed: float) -> void:
     play_piece_animation("shoot")
@@ -703,7 +712,7 @@ func apply_hit(hit: Dictionary, dist: float, source_position: Vector3 = Vector3.
     var hit_normal: Vector3 = hit["normal"]
     var collider: Object = hit["collider"]
     var hit_combatant := false
-    if collider != null and collider.has_method("take_damage"):
+    if can_apply_network_damage() and collider != null and collider.has_method("take_damage"):
         var dmg: float = damage_at(dist)
         var collider_node := collider as Node3D
         var is_headshot: bool = collider_node != null and end_pos.y > collider_node.global_position.y + 1.42

@@ -1,0 +1,2 @@
+# Godot extrae estas imágenes durante la importación; sus originales están embebidos en los GLB.
+*.png

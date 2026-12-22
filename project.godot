@@ -13,6 +13,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 EffectPool="*res://scripts/effect_pool.gd"
+NetworkSession="*res://scripts/network_session.gd"
 
 [display]
 

@@ -21,6 +21,7 @@ var respawn_timer := 0.0
 var spawn_points: Array = []
 var waypoints: Array = []
 var navigation_links: Array = []
+var waypoint_edge_cache: Dictionary = {}
 var objectives: Array = []
 var combatants: Array = []
 var zones: Array = []
@@ -66,12 +67,13 @@ var stuck_timer := 0.0
 var walk_time := 0.0
 var tracer_material: StandardMaterial3D
 
-func setup(p_team: String, p_name: String, p_spawns: Array, p_waypoints: Array, p_difficulty: int, p_navigation_links: Array = []) -> void:
+func setup(p_team: String, p_name: String, p_spawns: Array, p_waypoints: Array, p_difficulty: int, p_navigation_links: Array = [], p_waypoint_edge_cache: Variant = null) -> void:
     team = p_team
     bot_name = p_name
     spawn_points = p_spawns
     waypoints = p_waypoints
     navigation_links = p_navigation_links
+    waypoint_edge_cache = p_waypoint_edge_cache if p_waypoint_edge_cache is Dictionary else {}
     difficulty = p_difficulty
     match difficulty:
         0:
@@ -253,6 +255,9 @@ func waypoint_edges(index: int) -> Array[Dictionary]:
     var edges: Array[Dictionary] = []
     if index < 0 or index >= waypoints.size():
         return edges
+    if waypoint_edge_cache.has(index):
+        var cached_edges: Array[Dictionary] = waypoint_edge_cache[index]
+        return cached_edges
     var from_pos: Vector3 = waypoints[index]
     for other in range(waypoints.size()):
         if other == index:
@@ -278,6 +283,7 @@ func waypoint_edges(index: int) -> Array[Dictionary]:
                 break
         if not already_connected:
             edges.append({"to": neighbor, "jump": bool(link.get("jump", false))})
+    waypoint_edge_cache[index] = edges
     return edges
 
 func find_waypoint_route(start_pos: Vector3, goal_pos: Vector3) -> Array[Dictionary]:
@@ -600,9 +606,10 @@ func separation() -> Vector3:
         var other_node := other as Node3D
         var diff: Vector3 = global_position - other_node.global_position
         diff.y = 0.0
-        var dist: float = diff.length()
-        if dist > 0.01 and dist < 1.3:
-            push += diff.normalized() * (1.3 - dist)
+        var distance_squared: float = diff.length_squared()
+        if distance_squared > 0.0001 and distance_squared < 1.69:
+            var distance: float = sqrt(distance_squared)
+            push += diff / distance * (1.3 - distance)
     return push * 0.8
 
 func update_shooting(delta: float) -> void:

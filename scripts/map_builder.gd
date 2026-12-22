@@ -92,10 +92,13 @@ func build(path: String) -> Dictionary:
     if lines.is_empty():
         push_error("MapBuilder: no puedo abrir " + path)
         return result()
+    var parsed_lines: Array[PackedStringArray] = []
+    parsed_lines.resize(lines.size())
     # Primera pasada: nombre, spawns, waypoints y materiales.
     for i in range(lines.size()):
         set_source_context(i)
         var tokens: PackedStringArray = tokenize(lines[i])
+        parsed_lines[i] = tokens
         if tokens.is_empty():
             continue
         match tokens[0]:
@@ -125,7 +128,7 @@ func build(path: String) -> Dictionary:
     # Segunda pasada: geometria.
     for i in range(lines.size()):
         set_source_context(i)
-        var tokens: PackedStringArray = tokenize(lines[i])
+        var tokens: PackedStringArray = parsed_lines[i]
         if tokens.is_empty():
             continue
         match tokens[0]:
@@ -169,6 +172,8 @@ func build(path: String) -> Dictionary:
                 build_objective(tokens, i + 1)
             "door":
                 build_door(tokens, i + 1)
+            "model":
+                build_model(tokens, i + 1)
             "repeat":
                 build_repeat(tokens, i + 1)
             "prefab":
@@ -179,6 +184,7 @@ func build(path: String) -> Dictionary:
                 build_trigger(tokens, i + 1)
             _:
                 report_map_issue(i + 1, "comando desconocido '%s'" % tokens[0])
+    parsed_lines.clear()
     geometry_count = count_map_complexity()
     finalize_static_batches()
     if geometry_count > int(meta.get("max_objects", 1200)):
@@ -851,6 +857,104 @@ func build_cone(tokens: PackedStringArray, line_no: int) -> void:
     add_local_glow(root_node, instance.material_override)
     register_name(tokens, root_node)
     register_static_batch_candidate(tokens, root_node)
+
+func build_model(tokens: PackedStringArray, line_no: int) -> void:
+    if tokens.size() < 2:
+        report_map_issue(line_no, "model necesita una ruta local a una escena GLB/Gltf/TSCN")
+        return
+    var model_path: String = tokens[1]
+    if not model_path.begins_with("res://"):
+        model_path = "res://" + model_path.trim_prefix("/")
+    var model_scale: Vector3 = vec3_after(tokens, "scale", Vector3.ONE)
+    if model_scale.x <= 0.0 or model_scale.y <= 0.0 or model_scale.z <= 0.0:
+        report_map_issue(line_no, "model requiere escala positiva en los tres ejes")
+        return
+    var extension: String = model_path.get_extension().to_lower()
+    if extension not in ["glb", "gltf", "tscn"]:
+        report_map_issue(line_no, "model solo admite recursos locales .glb, .gltf o .tscn")
+        return
+    if not ResourceLoader.exists(model_path):
+        report_map_issue(line_no, "no existe el modelo %s" % model_path)
+        return
+    var packed_scene := ResourceLoader.load(model_path) as PackedScene
+    if packed_scene == null:
+        report_map_issue(line_no, "no se pudo cargar la escena del modelo %s" % model_path)
+        return
+    var instance: Node = packed_scene.instantiate()
+    var model_root := instance as Node3D
+    if model_root == null:
+        instance.free()
+        report_map_issue(line_no, "la raíz de %s debe ser Node3D" % model_path)
+        return
+    var bounds: AABB = model_scene_local_bounds(model_root)
+    if bounds.size.length_squared() <= 0.000001:
+        model_root.free()
+        report_map_issue(line_no, "el modelo %s no contiene mallas con volumen" % model_path)
+        return
+    model_root.name = "Model_" + model_path.get_file().get_basename()
+    model_root.position = vec3_after(tokens, "pos", Vector3.ZERO)
+    model_root.rotation_degrees = vec3_after(tokens, "rot", Vector3.ZERO)
+    model_root.scale = model_scale
+    if not tokens.has("nocollide"):
+        var body := StaticBody3D.new()
+        body.name = "ModelCollision"
+        body.collision_layer = 1
+        body.collision_mask = 0
+        var shape := CollisionShape3D.new()
+        shape.name = "ModelBounds"
+        var box := BoxShape3D.new()
+        box.size = Vector3(maxf(bounds.size.x, 0.05), maxf(bounds.size.y, 0.05), maxf(bounds.size.z, 0.05))
+        shape.shape = box
+        shape.position = bounds.position + bounds.size * 0.5
+        body.add_child(shape)
+        model_root.add_child(body)
+    add_child(model_root)
+    register_name(tokens, model_root)
+
+func model_scene_local_bounds(model_root: Node3D) -> AABB:
+    var mesh_nodes: Array[Node] = []
+    if model_root is MeshInstance3D:
+        mesh_nodes.append(model_root)
+    mesh_nodes.append_array(model_root.find_children("*", "MeshInstance3D", true, false))
+    var combined := AABB()
+    var has_bounds := false
+    for candidate in mesh_nodes:
+        var mesh_instance := candidate as MeshInstance3D
+        if mesh_instance == null or mesh_instance.mesh == null:
+            continue
+        var relative := Transform3D.IDENTITY
+        var cursor: Node = mesh_instance
+        while cursor != null and cursor != model_root:
+            var spatial := cursor as Node3D
+            if spatial == null:
+                break
+            relative = spatial.transform * relative
+            cursor = spatial.get_parent()
+        if cursor != model_root:
+            continue
+        var transformed_bounds: AABB = transform_aabb(mesh_instance.get_aabb(), relative)
+        if has_bounds:
+            combined = combined.merge(transformed_bounds)
+        else:
+            combined = transformed_bounds
+            has_bounds = true
+    return combined
+
+func transform_aabb(bounds: AABB, transform: Transform3D) -> AABB:
+    var corners: Array[Vector3] = [
+        Vector3(bounds.position.x, bounds.position.y, bounds.position.z),
+        Vector3(bounds.position.x + bounds.size.x, bounds.position.y, bounds.position.z),
+        Vector3(bounds.position.x, bounds.position.y + bounds.size.y, bounds.position.z),
+        Vector3(bounds.position.x, bounds.position.y, bounds.position.z + bounds.size.z),
+        Vector3(bounds.position.x + bounds.size.x, bounds.position.y + bounds.size.y, bounds.position.z),
+        Vector3(bounds.position.x + bounds.size.x, bounds.position.y, bounds.position.z + bounds.size.z),
+        Vector3(bounds.position.x, bounds.position.y + bounds.size.y, bounds.position.z + bounds.size.z),
+        Vector3(bounds.position.x + bounds.size.x, bounds.position.y + bounds.size.y, bounds.position.z + bounds.size.z),
+    ]
+    var transformed := AABB(transform * corners[0], Vector3.ZERO)
+    for index in range(1, corners.size()):
+        transformed = transformed.expand(transform * corners[index])
+    return transformed
 
 func build_clip(tokens: PackedStringArray, _line_no: int, bullets_only: bool) -> void:
     # clip pos x y z size x y z rot x y z: muro invisible que bloquea todo.

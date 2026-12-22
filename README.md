@@ -10,6 +10,18 @@ Prototipo FPS local para Godot 4, centrado en movimiento rápido, combate config
 
 Al abrir el menú se escanean `maps/*.map`, `weapons/*.gmdl`, las armas de `*.gmcl` y los accesorios en `weapons/attachments/`. Volver al menú con **M** lo vuelve a crear y escanea de nuevo. **F6** vuelve a cargar el mapa y el arma equipada durante la partida; no vigila cambios en segundo plano.
 
+## Multiplayer LAN/IP
+
+Abre **LAN / IP** en el menú. El anfitrión pulsa **CREAR PARTIDA** y los demás introducen su IP y el mismo puerto (por defecto, UDP `24567`) antes de pulsar **UNIRSE A IP**. El anfitrión decide el mapa y aloja la partida; se admiten hasta cuatro jugadores contando al anfitrión.
+
+El host simula movimiento y combate, recibe input fiable de los clientes a 30 Hz y distribuye snapshots autoritativos a 20 Hz. Los clientes interpolan jugadores remotos y corrigen su estado local con los snapshots; score, killfeed, muerte y respawn también se replican. La sesión comprueba el protocolo v2 y vuelve al menú si se rechaza la versión o se pierde el host.
+
+### Multiplayer incluido
+
+- **LAN/IP con anfitrión autoritativo:** ENet sobre UDP, puerto configurable, asignación equilibrada de equipos y avatares remotos básicos. La sesión de red juega en modo clásico sin bots.
+- **Verificación:** `tests/test_network_smoke.gd` prueba el juego completo con procesos Godot separados en localhost, además del rechazo de una versión de protocolo incompatible. No se ha verificado aún una conexión entre máquinas en una LAN física ni a través de Internet.
+- **Límites de red:** no hay matchmaking, relay/NAT traversal, autenticación, servidor dedicado ni chat de voz. En redes externas puede ser necesario permitir o redirigir el puerto UDP elegido en el firewall/router.
+
 ## Controles
 
 | Acción | Teclas |
@@ -34,8 +46,9 @@ H abre la ayuda integrada. Las combinaciones de postura, slide, dive, vault y sa
 - **Movimiento:** sprint, crouch/prone, slide, dive, vault, air-slide, super jump y escaleras.
 - **Armas y contenido:** AK-12 detallada, M14 EBR, MP5, M870, AWP, Desert Eagle, M4A1, P90, SPAS-12 y Vector; `coleccion_pf.gmcl` también ofrece M4A1 y AWP. El formato admite ráfagas, ciclos, recargas por cartucho, recámara, balística, tipos de munición, accesorios, granadas y melee configurables.
 - **Accesorios:** óptica, agarre/underbarrel, cañón, cargador, otros y munición; el menú muestra requisitos y diagnósticos de compatibilidad.
+- **Multiplayer:** modo LAN o conexión directa por IP con host autoritativo; ver [Multiplayer LAN/IP](#multiplayer-lanip) y sus límites actuales.
 - **Comparativa de armas:** el menú abre una gráfica de daño frente a distancia para comparar dos armas, junto con daño máximo/mínimo, RPM y cargador. La caída entre distancias usa interpolación lineal según los valores del arma.
-- **Mapas:** `arena.map`, `ciudad.map`, `range.map`, `distrito_aurora.map`, `distrito_metro.map` y `astillero_07.map`; geometría, texturas y UV por cara, spawns por equipo, waypoints con ID y `navlink`, ambiente, luces omni/spot y flicker, partículas, sonido, decals, zonas, triggers, pickups, objetivos, puertas, rompibles y dianas reactivas. El batching estático agrupa `box`, `wedge`, `stairs`, `cylinder`, `sphere` y `cone` por material/zona: instancia geometría idéntica, fusiona la restante y conserva colisiones.
+- **Mapas:** `arena.map`, `ciudad.map`, `range.map`, `distrito_rojo.map`, `distrito_aurora.map`, `distrito_metro.map` y `astillero_07.map`; geometría, texturas y UV por cara, spawns por equipo, waypoints con ID y `navlink`, ambiente, luces omni/spot y flicker, partículas, sonido, decals, zonas, triggers, pickups, objetivos, puertas, rompibles y dianas reactivas. `model` carga escenas locales GLB/glTF/TSCN con collider estático aproximado para navegación. El batching estático agrupa `box`, `wedge`, `stairs`, `cylinder`, `sphere` y `cone` por material/zona: instancia geometría idéntica, fusiona la restante y conserva colisiones. [Atribución y licencia de los modelos urbanos](assets/third_party/shooter-asset-library/ATTRIBUTION.md).
 - **Bots y HUD:** combate local por equipos; los bots buscan objetivos neutrales o del contrario y usan `NavigationAgent3D` sobre navmesh horneado en runtime desde colisionadores estáticos. Dijkstra y los `navlink` de salto siguen como fallback; se conserva la evitación local. Incluye vida, munición, hitmarker, killfeed, dirección del daño, daño numérico opcional, marcador y reaparición.
 - **Recarga de contenido:** F6 vuelve a cargar mapa y arma equipada conservando munición/reserva hasta sus nuevas capacidades y el modo de fuego si sigue disponible.
 - **Perfil y modos:** tres clases persistentes guardan primaria, secundaria, melee, granadas, accesorios independientes por arma y skin. Las bajas dan 100 XP; el nivel desbloquea armas y skins. El menú aplica los bloqueos y `Gun Game` recorre el catálogo completo por bajas. Se guarda localmente en `user://knaw_profile.json`.
@@ -47,6 +60,7 @@ H abre la ayuda integrada. Las combinaciones de postura, slide, dive, vault y sa
 - [`docs/GMCL_FORMAT.md`](docs/GMCL_FORMAT.md): colecciones de armas.
 - [`docs/MAP_FORMAT.md`](docs/MAP_FORMAT.md): mapas.
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): estado completo, parcial y pendiente.
+- [`docs/PERFORMANCE_PROFILE.md`](docs/PERFORMANCE_PROFILE.md): perfil comparativo reproducible y sus límites.
 
 La suite headless se ejecuta con:
 
@@ -56,11 +70,21 @@ godot --headless --path . --script tests/run_tests.gd
 godot --headless --path . --script tests/test_profile_store.gd
 godot --headless --path . --script tests/test_effect_pool.gd
 godot --headless --path . --quit-after 120
+# En dos terminales, smoke de partida LAN/IP local:
+KNAW_SMOKE_ROLE=game_host KNAW_SMOKE_PORT=24567 godot --headless --path . --script tests/test_network_smoke.gd
+KNAW_SMOKE_ROLE=game_client KNAW_SMOKE_PORT=24567 godot --headless --path . --script tests/test_network_smoke.gd
+# En otra pareja de terminales, smoke de protocolo incompatible:
+KNAW_SMOKE_ROLE=protocol_host KNAW_SMOKE_PORT=24568 godot --headless --path . --script tests/test_network_smoke.gd
+KNAW_SMOKE_ROLE=protocol_client KNAW_SMOKE_PORT=24568 godot --headless --path . --script tests/test_network_smoke.gd
 # Backend gráfico virtual para verificar posiciones MultiMesh:
 xvfb-run -a godot --path . --rendering-method gl_compatibility --script tests/run_tests.gd
+# Perfil reproducible de mapas y runtime:
+godot --headless --path . --script tests/profile_performance.gd
+# Contadores de render con backend virtual (llvmpipe; no representa una GPU física):
+xvfb-run -a godot --path . --rendering-method gl_compatibility --script tests/profile_performance.gd
 ```
 
-Las suites comprueban compatibilidad legacy, diagnósticos de contenido, mapas y recursos instalados, dianas y daño, clamps de postprocesado, avisos de complejidad, ataques especiales, F6, navegación, carga de los seis tipos de geometría estática, colisiones y transforms de batching, perfil/loadouts persistentes, desbloqueos, skins y Gun Game. La verificación final construyó los seis mapas del checkout; `astillero_07.map` y `distrito_metro.map` cargan y generan avisos al superar el umbral de 1.200 objetos. La suite principal pasó 155 aserciones headless y 163 con Xvfb/backend gráfico; también pasaron perfil, pooling (15 aserciones), importación y arranque headless de 120 frames con Godot 4.7.2. Los diagnósticos de fixtures inválidas y complejidad GMDL son esperados.
+Las suites comprueban compatibilidad legacy, diagnósticos de contenido, mapas y recursos instalados, carga de edificios GLB, sus colliders y ruta de navmesh alrededor de ellos, dianas y daño, clamps de postprocesado, avisos de complejidad, ataques especiales, F6, navegación y reutilización del cache de aristas entre bots, batching estático, perfil/loadouts persistentes, desbloqueos, skins y Gun Game. La suite principal pasó **186 aserciones headless** y **194 con Xvfb/GL Compatibility**. También pasaron importación de Godot 4.7.2 y arranque headless de 120 frames; las verificaciones previas de pooling (15 aserciones), benchmark reproducible y smoke de red se conservan en [`docs/PERFORMANCE_PROFILE.md`](docs/PERFORMANCE_PROFILE.md) y esta hoja de ruta. Los diagnósticos de fixtures inválidas y complejidad GMDL son esperados. Xvfb registró mensajes de texturas liberadas al cerrar, tras completar correctamente las 194 aserciones.
 
 ## Límites conocidos
 
@@ -71,5 +95,7 @@ Las suites comprueban compatibilidad legacy, diagnósticos de contenido, mapas y
 - El batching solo cubre `box`, `wedge`, `stairs`, `cylinder`, `sphere` y `cone` estáticos, agrupados por recurso de material y celdas de 24×12×24 m. Excluye objetos con nombre, emisión/glow o transparencia; mantiene las colisiones fuente y no procesa geometría dinámica ni otros comandos.
 - El parser avisa si un arma supera 500 piezas; el menú marca nombres duplicados entre mapas, armas y accesorios, comparando las etiquetas visibles sin distinguir mayúsculas.
 - En este checkout, `astillero_07.map` (6.503 objetos) y `distrito_metro.map` (4.708) superan el umbral de aviso de complejidad de 1.200 objetos, aunque ambos mapas se construyen correctamente.
-- No hay multijugador LAN, ragdoll ni materiales PBR.
+- El multiplayer se ha probado entre procesos en localhost; la conexión entre equipos de una LAN física y el acceso desde Internet aún no se han probado. La sesión actual es de hasta cuatro jugadores, sin bots y en modo clásico.
+- Se añadieron dos optimizaciones de bots: cache compartido de aristas de waypoints por partida (se vacía al iniciar o recargar con F6) y descarte por distancia al cuadrado en `separation()` antes de calcular la raíz. El perfil reproducible también respaldó reutilizar los tokens de líneas expandidas: la mediana de construcción bajó 6,13% en `distrito_metro.map` y 9,84% en `astillero_07.map`; no hubo una mejora consistente en mapas pequeños. La evaluación de render en GPU física sigue pendiente; resultados y límites en [`docs/PERFORMANCE_PROFILE.md`](docs/PERFORMANCE_PROFILE.md).
+- No hay ragdoll ni materiales PBR.
 - La detección compara nombres visibles de recursos, no los nombres de archivo.

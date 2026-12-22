@@ -6,6 +6,8 @@ extends CanvasLayer
 ## Disenado para caber en 1280x720 sin que se corte nada por abajo.
 
 signal start_game(map_path: String, weapon_path: String, team: String, bot_count: int, difficulty: int, attachments: Array, loadout: Dictionary, game_mode: String)
+signal host_requested(config: Dictionary, port: int)
+signal join_requested(address: String, port: int, config: Dictionary)
 
 const Sounds := preload("res://scripts/sounds.gd")
 const Gmdl := preload("res://scripts/gmdl.gd")
@@ -33,6 +35,11 @@ var loadout_selectors: Dictionary = {}
 var profile_status_label: Label
 var game_mode_option: OptionButton
 var secondary_accessory_option: OptionButton
+var network_button: Button
+var network_window: Window
+var network_ip_input: LineEdit
+var network_port_input: SpinBox
+var network_status_label: Label
 
 const COL_BG := Color(0.03, 0.05, 0.09)
 const COL_PANEL := Color(0.07, 0.10, 0.16, 0.95)
@@ -91,6 +98,12 @@ func _ready() -> void:
         loadout_option.add_item("CLASE %02d" % (index + 1), index)
     loadout_option.select(profile_store.get_selected_loadout_index())
     header.add_child(loadout_option)
+    network_button = Button.new()
+    network_button.text = "LAN / IP"
+    network_button.custom_minimum_size = Vector2(88, 36)
+    network_button.pressed.connect(_open_network_window)
+    header.add_child(network_button)
+    _build_network_window()
     var header_rule := ColorRect.new()
     header_rule.color = Color(0.14, 0.22, 0.34)
     header_rule.custom_minimum_size = Vector2(0, 1)
@@ -879,11 +892,11 @@ func selected_path(list: ItemList) -> String:
         return ""
     return str(list.get_item_metadata(selected[0]))
 
-func _on_play() -> void:
+func _collect_game_config() -> Dictionary:
     var map_path: String = selected_path(map_list)
     var weapon_path: String = selected_path(weapon_list)
     if map_path == "" or weapon_path == "":
-        return
+        return {}
     persist_selected_loadout()
     click()
     var attachments: Array = []
@@ -901,4 +914,95 @@ func _on_play() -> void:
         if secondary_path != "":
             loadout["secondary_accessories"].append(secondary_path)
     var game_mode := "gun_game" if game_mode_option.get_selected_id() == 1 else "classic"
-    emit_signal("start_game", map_path, weapon_path, selected_team, int(bots_slider.value), difficulty_option.get_selected_id(), attachments, loadout, game_mode)
+    return {
+        "map_path": map_path,
+        "weapon_path": weapon_path,
+        "team": selected_team,
+        "bot_count": int(bots_slider.value),
+        "difficulty": difficulty_option.get_selected_id(),
+        "attachments": attachments,
+        "loadout": loadout,
+        "game_mode": game_mode,
+    }
+
+func _on_play() -> void:
+    var config := _collect_game_config()
+    if config.is_empty():
+        return
+    emit_signal("start_game", str(config["map_path"]), str(config["weapon_path"]), str(config["team"]), int(config["bot_count"]), int(config["difficulty"]), config["attachments"], config["loadout"], str(config["game_mode"]))
+
+func _build_network_window() -> void:
+    network_window = Window.new()
+    network_window.title = "MULTIPLAYER · LAN / IP"
+    network_window.size = Vector2i(460, 290)
+    network_window.min_size = Vector2i(440, 280)
+    network_window.close_requested.connect(func() -> void: network_window.hide())
+    add_child(network_window)
+    var margin := MarginContainer.new()
+    margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    margin.add_theme_constant_override("margin_left", 18)
+    margin.add_theme_constant_override("margin_right", 18)
+    margin.add_theme_constant_override("margin_top", 14)
+    margin.add_theme_constant_override("margin_bottom", 14)
+    network_window.add_child(margin)
+    var box := VBoxContainer.new()
+    box.add_theme_constant_override("separation", 10)
+    margin.add_child(box)
+    box.add_child(make_label("Anfitrión autoritativo · ENet UDP", 16, COL_TEXT))
+    box.add_child(make_label("El anfitrión elige mapa y reglas. Comparte su IP con los demás jugadores.", 12, COL_DIM))
+    var endpoint := HBoxContainer.new()
+    endpoint.add_theme_constant_override("separation", 8)
+    box.add_child(endpoint)
+    network_ip_input = LineEdit.new()
+    network_ip_input.placeholder_text = "IP del anfitrión (p. ej. 192.168.1.20)"
+    network_ip_input.text = "127.0.0.1"
+    network_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    endpoint.add_child(network_ip_input)
+    network_port_input = SpinBox.new()
+    network_port_input.min_value = 1
+    network_port_input.max_value = 65535
+    network_port_input.step = 1
+    network_port_input.value = 24567
+    network_port_input.custom_minimum_size = Vector2(105, 0)
+    endpoint.add_child(network_port_input)
+    var actions := HBoxContainer.new()
+    actions.add_theme_constant_override("separation", 8)
+    box.add_child(actions)
+    var host_button := Button.new()
+    host_button.text = "CREAR PARTIDA"
+    host_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    host_button.pressed.connect(_request_host)
+    actions.add_child(host_button)
+    var join_button := Button.new()
+    join_button.text = "UNIRSE A IP"
+    join_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    join_button.pressed.connect(_request_join)
+    actions.add_child(join_button)
+    network_status_label = make_label("Sin conexión", 12, COL_CYAN)
+    box.add_child(network_status_label)
+
+func _open_network_window() -> void:
+    if network_window:
+        network_window.popup_centered()
+
+func set_network_status(message: String) -> void:
+    if network_status_label:
+        network_status_label.text = message
+
+func _request_host() -> void:
+    var config := _collect_game_config()
+    if config.is_empty():
+        set_network_status("Selecciona un mapa y un arma antes de crear la partida.")
+        return
+    host_requested.emit(config, int(network_port_input.value))
+
+func _request_join() -> void:
+    var config := _collect_game_config()
+    var address := network_ip_input.text.strip_edges()
+    if address.is_empty():
+        set_network_status("Escribe la IP del anfitrión.")
+        return
+    if config.is_empty():
+        set_network_status("Selecciona un arma y un loadout antes de unirte.")
+        return
+    join_requested.emit(address, int(network_port_input.value), config)

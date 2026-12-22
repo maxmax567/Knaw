@@ -38,6 +38,7 @@ func _run() -> void:
     test_legacy_parser()
     test_invalid_parser()
     test_all_content()
+    await test_model_map_assets()
     test_training_range()
     test_postprocess_clamps()
     test_gmdl_complexity_warning()
@@ -111,12 +112,72 @@ func test_all_content() -> void:
                 check_weapon("res://weapons/attachments/" + att_file)
             att_file = att_dir.get_next()
         att_dir.list_dir_end()
-    for map_path in ["res://maps/arena.map", "res://maps/ciudad.map", "res://maps/range.map"]:
+    for map_path in ["res://maps/arena.map", "res://maps/ciudad.map", "res://maps/range.map", "res://maps/distrito_rojo.map"]:
         var builder := MapBuilderScript.new()
         var info: Dictionary = builder.build(map_path)
         check(str(info.get("name", "")) != "Sin nombre", "%s carga y da nombre" % map_path)
         check(int(info.get("geometry_count", 0)) > 0, "%s calcula complejidad" % map_path)
         builder.free()
+
+func test_model_map_assets() -> void:
+    var builder := MapBuilderScript.new()
+    root.add_child(builder)
+    var info: Dictionary = builder.build("res://maps/distrito_rojo.map")
+    check(str(info.get("name", "")) == "Distrito Rojo", "el mapa urbano declara su nombre")
+    var model_names := ["bloque_noroeste", "bloque_noreste", "bloque_suroeste", "bloque_sureste"]
+    var named_models := 0
+    for model_name in model_names:
+        if builder.named_objects.has(model_name):
+            named_models += 1
+    check(named_models == 4, "Distrito Rojo instancia cuatro edificios del pack GLB")
+    var model_colliders := builder.find_children("ModelBounds", "CollisionShape3D", true, false)
+    check(model_colliders.size() == 4, "cada edificio importado recibe un collider de límites")
+    for node in model_colliders:
+        var collider := node as CollisionShape3D
+        var box := collider.shape as BoxShape3D
+        var body := collider.get_parent() as StaticBody3D
+        check(box != null and box.size.x > 0.0 and box.size.y > 0.0 and box.size.z > 0.0, "el collider GLB tiene una caja tridimensional válida")
+        check(body != null and body.collision_layer == 1, "el collider GLB usa la capa estática de navegación")
+    check(builder.find_children("*", "MeshInstance3D", true, false).size() > 40, "los modelos importados conservan sus mallas y materiales")
+    var spawns: Dictionary = info.get("spawns", {})
+    var team_a: Array = spawns.get("A", [])
+    var team_b: Array = spawns.get("B", [])
+    check(team_a.size() == 4 and team_b.size() == 4, "el mapa tiene cuatro puntos de aparición por equipo")
+    check(info.get("waypoints", []).size() >= 10 and info.get("objectives", []).size() == 1, "el mapa incluye rutas de bot y un objetivo central")
+    check(info.get("diagnostics", []).is_empty(), "el mapa urbano no produce diagnósticos de recursos o sintaxis")
+    var invalid_scale_path := "user://knaw_model_scale_test_%d.map" % OS.get_process_id()
+    var invalid_scale_file := FileAccess.open(invalid_scale_path, FileAccess.WRITE)
+    check(invalid_scale_file != null, "se puede crear un fixture para probar escalas GLB inválidas")
+    if invalid_scale_file != null:
+        invalid_scale_file.store_string("map InvalidModelScale\nmodel assets/third_party/shooter-asset-library/q-downtown-building-small-1.glb pos 0 0 0 scale 0 1 1\n")
+        invalid_scale_file.close()
+        var invalid_scale_builder := MapBuilderScript.new()
+        var invalid_scale_info: Dictionary = invalid_scale_builder.build(invalid_scale_path)
+        check(invalid_scale_info.get("diagnostics", []).size() == 1 and invalid_scale_builder.find_children("ModelBounds", "CollisionShape3D", true, false).is_empty(), "el parser rechaza una escala no positiva antes de crear colisión")
+        invalid_scale_builder.free()
+        DirAccess.remove_absolute(invalid_scale_path)
+
+    await physics_frame
+    var ray := PhysicsRayQueryParameters3D.create(Vector3(-32.0, 10.0, -45.0), Vector3(-32.0, 10.0, -15.0), 1)
+    var ray_hit: Dictionary = builder.get_world_3d().direct_space_state.intersect_ray(ray)
+    check(not ray_hit.is_empty() and ray_hit.get("collider") is StaticBody3D, "el volumen del edificio bloquea físicamente el paso")
+
+    var frames := 0
+    while builder.navigation_status in ["pendiente", "parseando", "horneando"] and frames < 600:
+        await process_frame
+        frames += 1
+    check(builder.navigation_status == "lista", "el navmesh urbano se hornea con los colliders de los modelos")
+    if builder.navigation_region != null and builder.navigation_region.enabled:
+        var nav_map: RID = builder.navigation_region.get_navigation_map()
+        var route := PackedVector3Array()
+        for _attempt in range(30):
+            await physics_frame
+            route = NavigationServer3D.map_get_path(nav_map, Vector3(-48.0, 0.05, -30.0), Vector3(-16.0, 0.05, -30.0), false, 1)
+            if route.size() > 2:
+                break
+        check(route.size() > 2, "la navegación rodea el volumen del edificio noroeste")
+    builder.queue_free()
+    await process_frame
 
 func test_training_range() -> void:
     var builder := MapBuilderScript.new()
@@ -246,6 +307,8 @@ func test_navigation_graph() -> void:
     bot.set_script(BotScript)
     bot.set("waypoints", waypoints)
     bot.set("navigation_links", links)
+    var shared_edge_cache: Dictionary = {}
+    bot.set("waypoint_edge_cache", shared_edge_cache)
     var route: Array = bot.call("find_waypoint_route", Vector3.ZERO, Vector3(40.0, 4.0, 0.0))
     check(route.size() == 3, "Dijkstra encuentra la ruta de varios tramos por waypoints")
     if route.size() == 3:
@@ -253,6 +316,15 @@ func test_navigation_graph() -> void:
         check(bool(route[2].get("jump", false)) and (route[2]["position"] as Vector3).is_equal_approx(Vector3(40.0, 4.0, 0.0)), "el salto explícito queda asociado al tramo correcto")
     var reverse_route: Array = bot.call("find_waypoint_route", Vector3(40.0, 4.0, 0.0), Vector3.ZERO)
     check(reverse_route.size() == 3 and (reverse_route[2]["position"] as Vector3).is_equal_approx(Vector3.ZERO), "navlink permite recorrer el enlace también en sentido inverso")
+    var cached_node_count := shared_edge_cache.size()
+    var second_bot := CharacterBody3D.new()
+    second_bot.set_script(BotScript)
+    second_bot.set("waypoints", waypoints)
+    second_bot.set("navigation_links", links)
+    second_bot.set("waypoint_edge_cache", shared_edge_cache)
+    var shared_route: Array = second_bot.call("find_waypoint_route", Vector3.ZERO, Vector3(40.0, 4.0, 0.0))
+    check(shared_route.size() == 3 and shared_edge_cache.size() == cached_node_count, "bots de la misma partida reutilizan las aristas cacheadas")
+    second_bot.free()
     bot.free()
     builder.free()
 
@@ -323,6 +395,11 @@ func test_menu_discovers_weapons() -> void:
     check(ak12_found, "el menú descubre AK-12 en weapons/")
     check(m14_found, "el menú descubre M14 EBR en weapons/")
     check(menu.compare_button != null and menu.compare_button.text.contains("FALLOFF"), "el menú ofrece la comparativa gráfica de armas")
+    var urban_map_found := false
+    for index in range(menu.map_list.item_count):
+        if str(menu.map_list.get_item_metadata(index)).ends_with("/distrito_rojo.map"):
+            urban_map_found = true
+    check(urban_map_found, "el menú descubre el mapa Distrito Rojo")
     var duplicate_counts: Dictionary = menu.call("count_duplicate_names", ["Arena", "arena", "Rifle"])
     check(int(duplicate_counts.get("arena", 0)) == 2 and int(duplicate_counts.get("rifle", 0)) == 1, "registro global cuenta nombres sin distinguir mayúsculas")
     var map_duplicate: int = menu.map_list.add_item("Probe")
@@ -339,8 +416,10 @@ func test_menu_discovers_weapons() -> void:
     var comparison_window: Window
     for child in menu.get_children():
         if child is Window:
-            comparison_window = child
-            break
+            var candidate := child as Window
+            if candidate.title.begins_with("Comparativa de armas"):
+                comparison_window = candidate
+                break
     check(comparison_window != null, "el comparador construye y abre su ventana")
     var chart_found := false
     if comparison_window != null:

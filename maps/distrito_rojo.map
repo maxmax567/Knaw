@@ -1,0 +1,91 @@
+# Distrito Rojo: arena urbana compacta construida con edificios GLB de Quaternius.
+map "Distrito Rojo"
+meta author "Knaw + Quaternius"
+meta description "Cruce urbano al anochecer con fachadas Downtown City, coberturas y rutas laterales."
+meta players 4-12
+meta modes "TDM"
+meta max_objects 300
+sky top 0.08 0.16 0.24 horizon 0.72 0.38 0.22 ground 0.04 0.035 0.05
+fog color 0.12 0.09 0.08 density 0.0035
+sun rot -32 38 0 color 1.0 0.67 0.43 intensity 0.8 shadow 1
+ambient color 0.32 0.36 0.42 energy 0.5
+music assets/sounds/noche.wav volume -20
+postprocess exposure 1.0 glow 1 glow_intensity 0.45 glow_strength 0.65 glow_bloom 0.03
+
+spawn team A pos -4.5 0.1 45 yaw 0
+spawn team A pos -1.5 0.1 45 yaw 0
+spawn team A pos 1.5 0.1 45 yaw 0
+spawn team A pos 4.5 0.1 45 yaw 0
+spawn team B pos -4.5 0.1 -45 yaw 180
+spawn team B pos -1.5 0.1 -45 yaw 180
+spawn team B pos 1.5 0.1 -45 yaw 180
+spawn team B pos 4.5 0.1 -45 yaw 180
+
+texture concrete assets/textures/concrete.png uv 4 rough 0.94
+texture asphalt assets/textures/road.png uv 1 rough 0.9
+texture crate assets/textures/crate.png uv 1 rough 0.88
+texture red_metal assets/textures/container_red.png uv 1 rough 0.62 metal 0.28
+texture blue_metal assets/textures/container_blue.png uv 1 rough 0.62 metal 0.28
+color curb 0.35 0.34 0.31 rough 0.82
+color white 0.88 0.86 0.79 rough 0.7
+color amber 1.0 0.48 0.18 rough 0.25 glow 1.4 glow_range 4
+color dark_metal 0.10 0.12 0.14 rough 0.48 metal 0.65
+
+# Suelo, perímetro y dos calles de doble sentido.
+box concrete pos 0 -0.25 0 size 110 0.5 110
+box concrete pos 0 2.75 -54 size 108 5.5 1
+box concrete pos 0 2.75 54 size 108 5.5 1
+box concrete pos -54 2.75 0 size 1 5.5 108
+box concrete pos 54 2.75 0 size 1 5.5 108
+box asphalt pos 0 0.025 0 size 14 0.05 106 nocollide uvface top 1 9 0
+box asphalt pos 0 0.04 0 size 106 0.05 14 nocollide uvface top 1 9 90
+box curb pos 0 0.07 -8 size 106 0.14 0.25 nocollide
+box curb pos 0 0.07 8 size 106 0.14 0.25 nocollide
+box curb pos -8 0.07 0 size 0.25 0.14 106 nocollide
+box curb pos 8 0.07 0 size 0.25 0.14 106 nocollide
+
+# Cruces peatonales en los cuatro brazos de la intersección.
+repeat 9 step 1.2 0 0 box white pos -4.8 0.06 8.7 size 0.55 0.025 0.55 nocollide
+repeat 9 step 1.2 0 0 box white pos -4.8 0.06 -8.7 size 0.55 0.025 0.55 nocollide
+repeat 9 step 0 0 1.2 box white pos 8.7 0.06 -4.8 size 0.55 0.025 0.55 nocollide
+repeat 9 step 0 0 1.2 box white pos -8.7 0.06 -4.8 size 0.55 0.025 0.55 nocollide
+
+# Edificios importados desde Touhid-HZ/shooter-asset-library (Quaternius CC0).
+model assets/third_party/shooter-asset-library/q-downtown-building-large-2.glb pos -33 0 -22 name bloque_noroeste
+model assets/third_party/shooter-asset-library/q-downtown-building-medium-2-001.glb pos 33 0 -24.04 name bloque_noreste
+model assets/third_party/shooter-asset-library/q-downtown-building-small-1.glb pos -31 0 34.96 name bloque_suroeste
+model assets/third_party/shooter-asset-library/q-downtown-building-medium-2-001.glb pos 32 0 24.04 rot 0 180 0 name bloque_sureste
+
+# Coberturas para abrir rutas de flanco sin cerrar el eje central.
+box red_metal pos -14 1.3 -4 size 2.4 2.6 6
+box blue_metal pos 14 1.3 4 size 2.4 2.6 6
+box red_metal pos 14 1.3 -20 size 2.4 2.6 5
+box blue_metal pos -14 1.3 20 size 2.4 2.6 5
+box crate pos -18 0.65 1 size 1.6 1.3 1.6
+box crate pos 18 0.65 -1 size 1.6 1.3 1.6
+box concrete pos -18 0.55 -12 size 3.2 1.1 0.7
+box concrete pos 18 0.55 12 size 3.2 1.1 0.7
+cylinder dark_metal pos -11 0.6 15 radius 0.48 height 1.2 sides 12
+cylinder dark_metal pos 11 0.6 -15 radius 0.48 height 1.2 sides 12
+
+# El cruce es el objetivo disputado; los pickups quedan en los flancos.
+objective hill name "Cruce central" pos 0 0 0 radius 7 score_time 8
+pickup health pos -18 1 8 respawn 25
+pickup ammo pos 18 1 -8 respawn 25
+light pos -10 5 -10 color 1.0 0.65 0.37 intensity 1.2 range 20 shadow 0
+light pos 10 5 -10 color 1.0 0.65 0.37 intensity 1.2 range 20 shadow 0
+light pos -10 5 10 color 1.0 0.65 0.37 intensity 1.2 range 20 shadow 0
+light pos 10 5 10 color 1.0 0.65 0.37 intensity 1.2 range 20 shadow 0
+
+# Waypoints en el eje, el cruce y los dos corredores de flanco.
+waypoint id spawn_sur pos 0 0.1 45
+waypoint id acceso_sur pos 0 0.1 30
+waypoint id flanco_sur_oeste pos -14 0.1 20
+waypoint id flanco_sur_este pos 14 0.1 20
+waypoint id corredor_oeste pos -14 0.1 8
+waypoint id corredor_este pos 14 0.1 -8
+waypoint id cruce pos 0 0.1 0
+waypoint id norte_oeste pos -14 0.1 -14
+waypoint id norte_este pos 14 0.1 14
+waypoint id acceso_norte pos 0 0.1 -30
+waypoint id spawn_norte pos 0 0.1 -45

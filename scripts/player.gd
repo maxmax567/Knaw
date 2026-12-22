@@ -25,6 +25,8 @@ const SLIDE_BOOST := 7.45
 const DIVE_UP := 5.9
 const SUPER_JUMP_BOOST := 3.15
 const DOUBLE_JUMP_BOOST := 2.35
+const NETWORK_STATE_KEYS := [KEY_A, KEY_D, KEY_W, KEY_S, KEY_SHIFT]
+const NETWORK_ACTION_KEYS := [KEY_W, KEY_SHIFT, KEY_C, KEY_CTRL, KEY_X, KEY_Z, KEY_SPACE, KEY_R, KEY_E, KEY_1, KEY_2, KEY_V, KEY_G, KEY_B, KEY_Q]
 
 var stance: Stance = Stance.STAND
 var head: Node3D
@@ -101,6 +103,30 @@ var land_dip := 0.0
 var bob_time := 0.0
 var sway := Vector2.ZERO
 var aim_toggled := false
+var networked := false
+var network_peer_id := 0
+var display_name := "Jugador"
+var is_local_player := true
+var network_authority := false
+var network_input_authority := false
+var network_replica := false
+var network_input_sequence := 0
+var last_authoritative_input_sequence := -1
+var network_keys: Dictionary = {}
+var network_buttons: Dictionary = {}
+var pending_network_events: Array[Dictionary] = []
+var network_avatar: Node3D
+var network_label: Label3D
+var network_target_position := Vector3.ZERO
+var network_target_velocity := Vector3.ZERO
+var network_target_yaw := 0.0
+var network_target_pitch := 0.0
+var network_target_stance: Stance = Stance.STAND
+var network_target_sprinting := false
+var network_target_aiming := false
+var network_target_sliding := false
+var network_target_diving := false
+var network_snapshot_has_target := false
 
 func now() -> float:
     return float(Time.get_ticks_msec()) / 1000.0
@@ -121,11 +147,58 @@ func _ready() -> void:
     weapon.name = "Weapon"
     head.add_child(weapon)
     weapon.setup(camera, self, weapon_path, team, weapon_attachments)
+    weapon.owner_name = display_name
     configure_special_attacks(weapon)
     apply_weapon_skin(weapon)
     hud = HudScript.new()
     hud.name = "HUD"
     add_child(hud)
+    if networked and not is_local_player:
+        camera.current = false
+        weapon.visible = false
+        hud.visible = false
+        build_network_avatar()
+
+func build_network_avatar() -> void:
+    network_avatar = Node3D.new()
+    network_avatar.name = "NetworkAvatar"
+    add_child(network_avatar)
+    var body_mesh := MeshInstance3D.new()
+    var body_shape := CapsuleMesh.new()
+    body_shape.radius = 0.31
+    body_shape.height = 1.28
+    body_mesh.mesh = body_shape
+    body_mesh.position.y = 0.93
+    var body_material := StandardMaterial3D.new()
+    body_material.albedo_color = Color(0.15, 0.68, 0.72) if team == "A" else Color(0.82, 0.33, 0.20)
+    body_mesh.material_override = body_material
+    network_avatar.add_child(body_mesh)
+    var head_mesh := MeshInstance3D.new()
+    var head_shape := SphereMesh.new()
+    head_shape.radius = 0.19
+    head_shape.height = 0.38
+    head_mesh.mesh = head_shape
+    head_mesh.position.y = 1.68
+    head_mesh.material_override = body_material
+    network_avatar.add_child(head_mesh)
+    var weapon_mesh := MeshInstance3D.new()
+    var weapon_shape := BoxMesh.new()
+    weapon_shape.size = Vector3(0.11, 0.12, 0.62)
+    weapon_mesh.mesh = weapon_shape
+    weapon_mesh.position = Vector3(0.27, 1.12, -0.35)
+    var weapon_material := StandardMaterial3D.new()
+    weapon_material.albedo_color = Color(0.10, 0.12, 0.14)
+    weapon_mesh.material_override = weapon_material
+    network_avatar.add_child(weapon_mesh)
+    network_label = Label3D.new()
+    network_label.text = display_name
+    network_label.position.y = 2.08
+    network_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    network_label.font_size = 28
+    network_label.pixel_size = 0.006
+    network_label.outline_size = 4
+    network_label.modulate = Color(0.60, 0.95, 1.0) if team == "A" else Color(1.0, 0.72, 0.55)
+    network_avatar.add_child(network_label)
 
 func begin() -> void:
     started = true
@@ -175,6 +248,8 @@ func is_alive() -> bool:
     return not dead and health > 0.0
 
 func take_damage(amount: float, attacker_team: String, attacker_name: String, _hit_pos: Vector3, attacker_pos: Vector3 = Vector3.ZERO) -> bool:
+    if networked and not network_authority:
+        return false
     if dead or attacker_team == team or spawn_protection_timer > 0.0:
         return false
     health -= amount
@@ -187,6 +262,8 @@ func take_damage(amount: float, attacker_team: String, attacker_name: String, _h
     return true
 
 func die(killer_team: String, killer_name: String) -> void:
+    if dead:
+        return
     dead = true
     Sounds.play_2d(self, "assets/sounds/death.wav", -6.0)
     respawn_timer = 3.0
@@ -197,14 +274,22 @@ func die(killer_team: String, killer_name: String) -> void:
     on_ladder = false
     if weapon:
         weapon.visible = false
-    emit_signal("died", team, killer_team, killer_name, "Jugador")
+    if network_avatar:
+        network_avatar.visible = false
+    collision_layer = 0
+    emit_signal("died", team, killer_team, killer_name, display_name)
 
 func respawn() -> void:
+    if networked and not network_authority:
+        return
     dead = false
     health = max_health
+    collision_layer = 2
     if weapon:
-        weapon.visible = true
+        weapon.visible = not networked or is_local_player
         weapon.refill()
+    if network_avatar:
+        network_avatar.visible = true
     reset_to_spawn()
 
 func build_body() -> void:
@@ -314,25 +399,116 @@ func wish_dir(input_dir: Vector2) -> Vector3:
         dir = dir.normalized()
     return dir
 
+func uses_network_input() -> bool:
+    return networked and network_authority and network_input_authority and not is_local_player
+
+func input_key_pressed(keycode: int) -> bool:
+    if uses_network_input():
+        return bool(network_keys.get(keycode, false))
+    return Input.is_physical_key_pressed(keycode)
+
+func input_button_pressed(button_name: String) -> bool:
+    if uses_network_input():
+        return bool(network_buttons.get(button_name, false))
+    if button_name == "fire":
+        return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+    if button_name == "aim":
+        return Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+    return false
+
+func network_fire_held() -> bool:
+    return started and input_button_pressed("fire")
+
 func read_input() -> Vector2:
     var input_dir := Vector2.ZERO
-    if Input.is_physical_key_pressed(KEY_A): input_dir.x -= 1.0
-    if Input.is_physical_key_pressed(KEY_D): input_dir.x += 1.0
-    if Input.is_physical_key_pressed(KEY_W): input_dir.y -= 1.0
-    if Input.is_physical_key_pressed(KEY_S): input_dir.y += 1.0
+    if input_key_pressed(KEY_A): input_dir.x -= 1.0
+    if input_key_pressed(KEY_D): input_dir.x += 1.0
+    if input_key_pressed(KEY_W): input_dir.y -= 1.0
+    if input_key_pressed(KEY_S): input_dir.y += 1.0
     return input_dir.normalized()
 
 func shift_held() -> bool:
-    return Input.is_physical_key_pressed(KEY_SHIFT)
+    return input_key_pressed(KEY_SHIFT)
 
 func sprint_input() -> bool:
     return shift_held() or sprint_latched
 
+func capture_network_input() -> Dictionary:
+    network_input_sequence += 1
+    var keys: Dictionary = {}
+    for keycode in NETWORK_STATE_KEYS:
+        keys[int(keycode)] = Input.is_physical_key_pressed(int(keycode))
+    var buttons := {
+        "fire": Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT),
+        "aim": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+    }
+    var events := pending_network_events.duplicate(true)
+    pending_network_events.clear()
+    return {
+        "seq": network_input_sequence,
+        "keys": keys,
+        "buttons": buttons,
+        "events": events,
+        "yaw": rotation.y,
+        "pitch": pitch,
+    }
+
+func apply_authoritative_input(payload: Dictionary) -> void:
+    if not uses_network_input() or payload.size() > 8:
+        return
+    var sequence_value: Variant = payload.get("seq", -1)
+    if typeof(sequence_value) != TYPE_INT or int(sequence_value) <= last_authoritative_input_sequence:
+        return
+    var keys_value: Variant = payload.get("keys", {})
+    var buttons_value: Variant = payload.get("buttons", {})
+    var events_value: Variant = payload.get("events", [])
+    if not (keys_value is Dictionary) or not (buttons_value is Dictionary) or not (events_value is Array):
+        return
+    if keys_value.size() > NETWORK_STATE_KEYS.size() or buttons_value.size() > 2 or events_value.size() > 16:
+        return
+    var clean_keys: Dictionary = {}
+    for keycode_value in NETWORK_STATE_KEYS:
+        var value: Variant = keys_value.get(int(keycode_value), false)
+        if typeof(value) != TYPE_BOOL:
+            return
+        clean_keys[int(keycode_value)] = value
+    var clean_buttons: Dictionary = {}
+    for button_name in ["fire", "aim"]:
+        var value: Variant = buttons_value.get(button_name, false)
+        if typeof(value) != TYPE_BOOL:
+            return
+        clean_buttons[button_name] = value
+    var yaw_value: Variant = payload.get("yaw", rotation.y)
+    var pitch_value: Variant = payload.get("pitch", pitch)
+    if typeof(yaw_value) not in [TYPE_FLOAT, TYPE_INT] or typeof(pitch_value) not in [TYPE_FLOAT, TYPE_INT]:
+        return
+    var input_yaw := float(yaw_value)
+    var input_pitch := float(pitch_value)
+    if not is_finite(input_yaw) or not is_finite(input_pitch):
+        return
+    last_authoritative_input_sequence = int(sequence_value)
+    network_keys = clean_keys
+    network_buttons = clean_buttons
+    rotation.y = wrapf(input_yaw, -PI, PI)
+    pitch = clampf(input_pitch, -1.45, 1.45)
+    started = true
+    for event_value in events_value:
+        if not (event_value is Dictionary):
+            continue
+        var keycode := int(event_value.get("key", -1))
+        var pressed_value: Variant = event_value.get("pressed", false)
+        if NETWORK_ACTION_KEYS.has(keycode) and typeof(pressed_value) == TYPE_BOOL:
+            _handle_gameplay_key(keycode, bool(pressed_value))
+        elif int(event_value.get("button", -1)) == MOUSE_BUTTON_RIGHT and typeof(pressed_value) == TYPE_BOOL and bool(pressed_value) and diving:
+            dive_land_stance = Stance.STAND
+
 func _unhandled_input(event: InputEvent) -> void:
-    if dead:
+    if dead or (networked and not is_local_player):
         return
     if event is InputEventMouseButton:
         var mouse_event := event as InputEventMouseButton
+        if networked and is_local_player and not network_authority and pending_network_events.size() < 16:
+            pending_network_events.append({"button": mouse_event.button_index, "pressed": mouse_event.pressed})
         if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
             Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
             started = true
@@ -348,62 +524,82 @@ func _unhandled_input(event: InputEvent) -> void:
         sway = sway.limit_length(0.035)
     if event is InputEventKey:
         var key_event := event as InputEventKey
-        if key_event.pressed and not key_event.echo and started:
-            match key_event.keycode:
-                KEY_W:
-                    if now() - last_w_press < 0.32:
-                        sprint_latched = true
-                    last_w_press = now()
-                KEY_SHIFT:
-                    if diving:
-                        dive_land_stance = Stance.STAND
-                    elif is_on_floor() and not sliding and stance != Stance.STAND:
-                        set_stance(Stance.STAND)
-                KEY_C:
-                    handle_c()
-                KEY_CTRL:
-                    handle_ctrl()
-                KEY_X:
-                    handle_x()
-                KEY_Z:
-                    handle_z()
-                KEY_SPACE:
-                    jump_buffer = 0.12
-                KEY_R:
-                    weapon.start_reload(vaulting or on_ladder)
-                KEY_E:
-                    interact_with_world()
-                KEY_F3:
-                    hud.damage_number_enabled = not hud.damage_number_enabled
-                    show_message("Números de daño: %s" % ("sí" if hud.damage_number_enabled else "no"))
-                KEY_T:
-                    reset_to_spawn()
-                KEY_1:
-                    switch_weapon_slot(1)
-                KEY_2:
-                    switch_weapon_slot(2)
-                KEY_V:
-                    weapon.toggle_fire_mode()
-                KEY_I:
-                    if not weapon.reloading and not sliding and not diving:
-                        weapon.inspect_timer = 1.35
-                        weapon.play_piece_animation("inspect")
-                KEY_G:
-                    weapon.throw_grenade()
-                KEY_B:
-                    weapon.melee_attack()
-                KEY_Q:
-                    aim_toggled = not aim_toggled
-                KEY_H:
-                    hud.toggle_help()
-                KEY_F, KEY_F11:
-                    toggle_fullscreen()
-                KEY_ESCAPE:
-                    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-                    started = false
-                    hud.set_help_visible(true)
-        if not key_event.pressed and key_event.keycode == KEY_W:
+        if networked and is_local_player and not network_authority and started and NETWORK_ACTION_KEYS.has(key_event.keycode) and pending_network_events.size() < 16:
+            pending_network_events.append({"key": key_event.keycode, "pressed": key_event.pressed})
+        if key_event.pressed:
+            if not key_event.echo:
+                _handle_gameplay_key(key_event.keycode, true)
+        else:
+            _handle_gameplay_key(key_event.keycode, false)
+
+func _handle_gameplay_key(keycode: int, pressed: bool) -> void:
+    if dead:
+        return
+    if not pressed:
+        if keycode == KEY_W:
             sprint_latched = false
+        return
+    if not started:
+        return
+    match keycode:
+        KEY_W:
+            if now() - last_w_press < 0.32:
+                sprint_latched = true
+            last_w_press = now()
+        KEY_SHIFT:
+            if diving:
+                dive_land_stance = Stance.STAND
+            elif is_on_floor() and not sliding and stance != Stance.STAND:
+                set_stance(Stance.STAND)
+        KEY_C:
+            handle_c()
+        KEY_CTRL:
+            handle_ctrl()
+        KEY_X:
+            handle_x()
+        KEY_Z:
+            handle_z()
+        KEY_SPACE:
+            jump_buffer = 0.12
+        KEY_R:
+            weapon.start_reload(vaulting or on_ladder)
+        KEY_E:
+            interact_with_world()
+        KEY_F3:
+            if hud:
+                hud.damage_number_enabled = not hud.damage_number_enabled
+            show_message("Números de daño: %s" % ("sí" if hud and hud.damage_number_enabled else "no"))
+        KEY_T:
+            if networked:
+                show_message("Reaparición controlada por el anfitrión.")
+            else:
+                reset_to_spawn()
+        KEY_1:
+            switch_weapon_slot(1)
+        KEY_2:
+            switch_weapon_slot(2)
+        KEY_V:
+            weapon.toggle_fire_mode()
+        KEY_I:
+            if not weapon.reloading and not sliding and not diving:
+                weapon.inspect_timer = 1.35
+                weapon.play_piece_animation("inspect")
+        KEY_G:
+            weapon.throw_grenade()
+        KEY_B:
+            weapon.melee_attack()
+        KEY_Q:
+            aim_toggled = not aim_toggled
+        KEY_H:
+            if hud:
+                hud.toggle_help()
+        KEY_F, KEY_F11:
+            toggle_fullscreen()
+        KEY_ESCAPE:
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+            started = false
+            if hud:
+                hud.set_help_visible(true)
 
 func interact_with_world() -> void:
     var origin: Vector3 = camera.global_position
@@ -569,7 +765,7 @@ func end_slide() -> void:
     slide_cooldown = 0.16
     if slide_prone:
         set_stance(Stance.PRONE, true)
-    elif shift_held() and Input.is_physical_key_pressed(KEY_W):
+    elif shift_held() and input_key_pressed(KEY_W):
         set_stance(Stance.STAND)
     else:
         set_stance(Stance.CROUCH, true)
@@ -692,7 +888,7 @@ func raycast(from: Vector3, to: Vector3) -> Dictionary:
 func try_vault() -> bool:
     if vaulting or on_ladder:
         return false
-    if horizontal_speed() < 2.0 and not Input.is_physical_key_pressed(KEY_W):
+    if horizontal_speed() < 2.0 and not input_key_pressed(KEY_W):
         return false
     var forward: Vector3 = facing_dir()
     var reach: float = 2.1 if sprint_input() or sliding else 1.3
@@ -869,9 +1065,9 @@ func update_ladder(delta: float, input_dir: Vector2) -> bool:
         velocity = ladder_normal * 4.3 + Vector3.UP * 5.7
         return true
     var climb: float = 0.0
-    if Input.is_physical_key_pressed(KEY_W):
+    if input_key_pressed(KEY_W):
         climb = 1.0
-    if Input.is_physical_key_pressed(KEY_S):
+    if input_key_pressed(KEY_S):
         climb = -1.0
     var climb_speed: float = 4.25 if shift_held() else 3.35
     var right: Vector3 = global_transform.basis.x
@@ -905,12 +1101,20 @@ func reset_to_spawn() -> void:
     set_stance(Stance.STAND, true)
 
 func _physics_process(delta: float) -> void:
+    if networked and network_replica:
+        _update_network_replica(delta)
+        return
     in_physics = true
     physics_step(delta)
     in_physics = false
 
 func physics_step(delta: float) -> void:
     if dead:
+        if networked and not network_authority:
+            velocity = Vector3.ZERO
+            update_camera(delta, Vector2.ZERO)
+            update_hud()
+            return
         respawn_timer -= delta
         velocity = Vector3.ZERO
         update_camera(delta, Vector2.ZERO)
@@ -974,7 +1178,7 @@ func physics_step(delta: float) -> void:
             update_camera(delta, input_dir)
             update_hud()
             return
-    current_aiming = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or aim_toggled) and not sliding and not diving
+    current_aiming = (input_button_pressed("aim") or aim_toggled) and not sliding and not diving
     if current_aiming:
         sprint_latched = false
     var sprinting_for_weapon: bool = sprint_input() and input_dir.length() > 0.1 and not current_aiming and stance == Stance.STAND and not sliding
@@ -1059,6 +1263,122 @@ func physics_step(delta: float) -> void:
     prev_shift = shift_held()
     update_camera(delta, input_dir)
     update_hud()
+
+func make_network_snapshot() -> Dictionary:
+    var current_weapon_path := weapon_path
+    if active_weapon_slot == 2:
+        current_weapon_path = secondary_weapon_path
+    return {
+        "peer_id": network_peer_id,
+        "position": global_position,
+        "velocity": velocity,
+        "yaw": rotation.y,
+        "pitch": pitch,
+        "stance": int(stance),
+        "health": health,
+        "dead": dead,
+        "respawn": maxf(0.0, respawn_timer),
+        "protection": spawn_protection_timer,
+        "ammo": weapon.ammo if weapon else 0,
+        "reserve": weapon.reserve_ammo if weapon else 0,
+        "grenades": weapon.grenade_count if weapon else 0,
+        "slot": active_weapon_slot,
+        "weapon_path": current_weapon_path,
+        "fire_mode": weapon.fire_mode_name if weapon else "auto",
+        "reloading": weapon.reloading if weapon else false,
+        "reload_timer": weapon.reload_timer if weapon else 0.0,
+        "sprinting": current_sprinting,
+        "aiming": current_aiming,
+        "sliding": sliding,
+        "diving": diving,
+    }
+
+func apply_network_snapshot(state: Dictionary) -> void:
+    if not networked or network_authority or state.size() > 24 or int(state.get("peer_id", -1)) != network_peer_id:
+        return
+    var position_value: Variant = state.get("position", null)
+    var velocity_value: Variant = state.get("velocity", Vector3.ZERO)
+    if not (position_value is Vector3) or not (velocity_value is Vector3):
+        return
+    var target_position: Vector3 = position_value
+    var target_velocity: Vector3 = velocity_value
+    var target_yaw := float(state.get("yaw", rotation.y))
+    var target_pitch := clampf(float(state.get("pitch", pitch)), -1.45, 1.45)
+    if not is_finite(target_yaw) or not is_finite(target_pitch):
+        return
+    network_target_position = target_position
+    network_target_velocity = target_velocity
+    network_target_yaw = wrapf(target_yaw, -PI, PI)
+    network_target_pitch = target_pitch
+    network_target_stance = clampi(int(state.get("stance", Stance.STAND)), int(Stance.STAND), int(Stance.PRONE)) as Stance
+    network_target_sprinting = bool(state.get("sprinting", false))
+    network_target_aiming = bool(state.get("aiming", false))
+    network_target_sliding = bool(state.get("sliding", false))
+    network_target_diving = bool(state.get("diving", false))
+    network_snapshot_has_target = true
+    if not is_local_player:
+        if network_snapshot_has_target and global_position == Vector3.ZERO:
+            global_position = target_position
+        if stance != network_target_stance:
+            set_stance(network_target_stance, true)
+    else:
+        var correction_distance := global_position.distance_to(target_position)
+        if correction_distance > 2.5:
+            global_position = target_position
+        else:
+            global_position = global_position.lerp(target_position, 0.22)
+        rotation.y = lerp_angle(rotation.y, network_target_yaw, 0.25)
+        pitch = lerp_angle(pitch, network_target_pitch, 0.2)
+        velocity = target_velocity
+    health = clampf(float(state.get("health", health)), 0.0, max_health)
+    respawn_timer = maxf(0.0, float(state.get("respawn", respawn_timer)))
+    spawn_protection_timer = maxf(0.0, float(state.get("protection", spawn_protection_timer)))
+    var incoming_dead := bool(state.get("dead", false))
+    set_network_alive_state(not incoming_dead)
+    var incoming_slot := int(state.get("slot", active_weapon_slot))
+    if incoming_slot in [1, 2] and incoming_slot != active_weapon_slot:
+        switch_weapon_slot(incoming_slot, false)
+    if weapon:
+        weapon.ammo = maxi(0, int(state.get("ammo", weapon.ammo)))
+        weapon.reserve_ammo = maxi(0, int(state.get("reserve", weapon.reserve_ammo)))
+        weapon.grenade_count = maxi(0, int(state.get("grenades", weapon.grenade_count)))
+        weapon.reloading = bool(state.get("reloading", weapon.reloading))
+        weapon.reload_timer = maxf(0.0, float(state.get("reload_timer", weapon.reload_timer)))
+        var incoming_fire_mode := str(state.get("fire_mode", weapon.fire_mode_name))
+        if weapon.modes.has(incoming_fire_mode):
+            weapon.fire_mode_name = incoming_fire_mode
+            weapon.fire_mode_auto = incoming_fire_mode == "auto"
+    current_sprinting = network_target_sprinting
+    current_aiming = network_target_aiming
+    sliding = network_target_sliding
+    diving = network_target_diving
+    score_a = int(state.get("score_a", score_a))
+    score_b = int(state.get("score_b", score_b))
+
+func set_network_alive_state(alive: bool) -> void:
+    dead = not alive
+    collision_layer = 2 if alive else 0
+    if not alive:
+        velocity = Vector3.ZERO
+    if weapon:
+        weapon.visible = alive and (not networked or is_local_player)
+    if network_avatar:
+        network_avatar.visible = alive
+
+func _update_network_replica(delta: float) -> void:
+    if not network_snapshot_has_target:
+        return
+    var blend := 1.0 - exp(-delta * 13.0)
+    global_position = global_position.lerp(network_target_position, blend)
+    rotation.y = lerp_angle(rotation.y, network_target_yaw, blend)
+    velocity = network_target_velocity
+    pitch = lerp_angle(pitch, network_target_pitch, blend)
+    current_sprinting = network_target_sprinting
+    current_aiming = network_target_aiming
+    sliding = network_target_sliding
+    diving = network_target_diving
+    if stance != network_target_stance:
+        set_stance(network_target_stance, true)
 
 func update_camera(delta: float, input_dir: Vector2) -> void:
     var target_eye: float = stance_eye(stance)
