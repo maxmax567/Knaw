@@ -300,7 +300,7 @@ func _start_network_world() -> void:
     network_server_tick = 0
     last_received_server_tick = -1
     active_map_path = str(network_config.get("map_path", ""))
-    if not active_map_path.begins_with("res://maps/") or active_map_path.contains("..") or not FileAccess.file_exists(active_map_path):
+    if not active_map_path.begins_with("res://maps/") or active_map_path.contains("..") or not FileAccess.file_exists(active_map_path) or active_map_path.get_extension().to_lower() not in ["map", "tscn", "scn"]:
         network_mode = false
         if network_session != null:
             network_session.stop()
@@ -396,9 +396,16 @@ func _make_network_player_record(peer_id: int, payload: Dictionary) -> Dictionar
     var spawn_position: Vector3 = map_builder.get("spawn_position")
     var yaw_deg: float = float(map_builder.get("spawn_yaw_deg"))
     if not spawn_list.is_empty():
-        var spawn: Dictionary = spawn_list[spawn_index % spawn_list.size()]
-        spawn_position = spawn.get("position", spawn_position)
-        yaw_deg = float(spawn.get("yaw_deg", yaw_deg))
+        var other_team := "B" if team == "A" else "A"
+        var threat_positions := _living_opponent_positions(network_players.values(), team)
+        if threat_positions.is_empty():
+            threat_positions = _spawn_positions(map_builder.spawns.get(other_team, []))
+        var spawn := BotScript.select_safe_spawn(spawn_list, threat_positions, spawn_index)
+        if spawn.is_empty():
+            spawn = spawn_list[spawn_index % spawn_list.size()]
+        if not spawn.is_empty():
+            spawn_position = spawn.get("position", spawn_position)
+            yaw_deg = float(spawn.get("yaw_deg", yaw_deg))
     var display_name := str(payload.get("name", "Jugador %d" % peer_id)).strip_edges()
     if display_name.is_empty() or display_name.length() > 20:
         display_name = "Jugador %d" % peer_id
@@ -536,18 +543,22 @@ func _on_start_game(map_path: String, weapon_path: String, team: String, bot_cou
     var waypoints: Array = info["waypoints"]
     var navigation_links: Array = info.get("navigation_links", [])
     var zones: Array = info.get("zones", [])
+    var enemy_team: String = "B" if team == "A" else "A"
+    var enemy_spawn_positions := _spawn_positions(spawns.get(enemy_team, []))
     var my_spawns: Array = spawns.get(team, [])
     if my_spawns.is_empty():
-        my_spawns = spawns.get("B" if team == "A" else "A", [])
+        my_spawns = spawns.get(enemy_team, [])
     if my_spawns.is_empty():
         my_spawns = [{"position": info["spawn_position"], "yaw_deg": info["spawn_yaw_deg"]}]
+    var start := BotScript.select_safe_spawn(my_spawns, enemy_spawn_positions, 0)
+    if start.is_empty():
+        start = my_spawns[0]
     if waypoints.is_empty():
         waypoints = fallback_waypoints(spawns)
     # Jugador
     player = CharacterBody3D.new()
     player.set_script(PlayerScript)
     player.name = "Player"
-    var start: Dictionary = my_spawns[0]
     player.position = start["position"]
     player.rotation_degrees.y = float(start["yaw_deg"])
     player.set("team", team)
@@ -562,17 +573,22 @@ func _on_start_game(map_path: String, weapon_path: String, team: String, bot_cou
     world_root.add_child(player)
     player.connect("died", Callable(self, "_on_combatant_died"))
     # Bots: mitad aliados, mitad enemigos redondeando a enemigos
-    var enemy_team: String = "B" if team == "A" else "A"
     var ally_count: int = bot_count >> 1
     var enemy_count: int = bot_count - ally_count
     var combatants: Array = [player]
     var name_idx := 0
     for i in range(ally_count):
-        var bot = make_bot(team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i + 1, zones, navigation_links, bot_waypoint_edge_cache)
+        var ally_threats := _living_opponent_positions(combatants, team)
+        if ally_threats.is_empty():
+            ally_threats = enemy_spawn_positions
+        var bot = make_bot(team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i + 1, zones, navigation_links, bot_waypoint_edge_cache, ally_threats)
         name_idx += 1
         combatants.append(bot)
     for i in range(enemy_count):
-        var bot = make_bot(enemy_team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i, zones, navigation_links, bot_waypoint_edge_cache)
+        var enemy_threats := _living_opponent_positions(combatants, enemy_team)
+        if enemy_threats.is_empty():
+            enemy_threats = _spawn_positions(spawns.get(team, []))
+        var bot = make_bot(enemy_team, BOT_NAMES[name_idx % BOT_NAMES.size()], spawns, waypoints, difficulty, i, zones, navigation_links, bot_waypoint_edge_cache, enemy_threats)
         name_idx += 1
         combatants.append(bot)
     for bot in combatants:
@@ -647,7 +663,7 @@ func reload_current_content() -> void:
             if not bot_spawns.is_empty():
                 child.set("spawn_points", bot_spawns)
 
-func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints: Array, difficulty: int, spawn_offset: int, zones: Array = [], navigation_links: Array = [], edge_cache: Dictionary = {}):
+func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints: Array, difficulty: int, spawn_offset: int, zones: Array = [], navigation_links: Array = [], edge_cache: Dictionary = {}, threat_positions: Array = []):
     var bot = CharacterBody3D.new()
     bot.set_script(BotScript)
     bot.name = "Bot_" + bot_name
@@ -655,14 +671,36 @@ func make_bot(bot_team: String, bot_name: String, spawns: Dictionary, waypoints:
     if bot_spawns.is_empty():
         bot_spawns = spawns.get("A", [])
     if not bot_spawns.is_empty():
-        var entry: Dictionary = bot_spawns[spawn_offset % bot_spawns.size()]
+        var entry := BotScript.select_safe_spawn(bot_spawns, threat_positions, spawn_offset)
+        if entry.is_empty():
+            entry = bot_spawns[spawn_offset % bot_spawns.size()]
         bot.position = entry["position"]
-        bot.rotation_degrees.y = float(entry["yaw_deg"])
+        bot.rotation_degrees.y = float(entry.get("yaw_deg", 0.0))
     bot.set("zones", zones)
     bot.call("setup", bot_team, bot_name, bot_spawns, waypoints, difficulty, navigation_links, edge_cache)
     world_root.add_child(bot)
     bot.connect("died", Callable(self, "_on_combatant_died"))
     return bot
+
+func _spawn_positions(entries: Array) -> Array:
+    var positions: Array = []
+    for entry in entries:
+        if not (entry is Dictionary):
+            continue
+        var position_value: Variant = entry.get("position", null)
+        if position_value is Vector3:
+            positions.append(position_value)
+    return positions
+
+func _living_opponent_positions(combatants: Array, own_team: String) -> Array:
+    var positions: Array = []
+    for combatant in combatants:
+        if not is_instance_valid(combatant) or not (combatant is Node3D):
+            continue
+        if str(combatant.get("team")) == own_team or bool(combatant.get("dead")):
+            continue
+        positions.append((combatant as Node3D).global_position)
+    return positions
 
 func fallback_waypoints(spawns: Dictionary) -> Array:
     var points: Array = []
@@ -731,6 +769,8 @@ func update_score_hud() -> void:
 func build_environment(parent: Node, data: Dictionary = {}) -> void:
     # Ambiente del mapa (sky/fog/sun/ambient/music del .map); lo que el
     # mapa no declare usa los valores de siempre.
+    if bool(data.get("scene_has_world_environment", false)):
+        return
     var world_env := WorldEnvironment.new()
     var env := Environment.new()
     env.background_mode = Environment.BG_SKY

@@ -6,10 +6,15 @@ const DEFAULT_PATH: String = "user://knaw_profile.json"
 const SCHEMA_VERSION: int = 2
 const LOADOUT_FIELDS: Array[String] = ["primary", "secondary", "melee", "grenades", "accessories", "secondary_accessories", "skin"]
 const MAX_ID_LENGTH: int = 64
+const MAX_PROFILE_BYTES: int = 512 * 1024
+const MAX_RECOVERY_FILES: int = 100
 const Catalog = preload("res://scripts/loadout_catalog.gd")
 
 var path: String
 var data: Dictionary
+var unsupported_schema_version: int = 0
+var storage_warning: String = ""
+var _write_protected: bool = false
 
 func _init(profile_path: String = DEFAULT_PATH) -> void:
 	path = _validated_path(profile_path)
@@ -17,32 +22,122 @@ func _init(profile_path: String = DEFAULT_PATH) -> void:
 
 func load_profile() -> bool:
 	data = _default_profile()
+	unsupported_schema_version = 0
+	storage_warning = ""
+	_write_protected = false
 	if not FileAccess.file_exists(path):
-		return false
+		if not _restore_profile_backup():
+			return false
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
+		storage_warning = "read_failed"
+		_write_protected = true
+		return false
+	if file.get_length() > MAX_PROFILE_BYTES:
+		file.close()
+		storage_warning = "size_limit"
+		_write_protected = true
 		return false
 	var text := file.get_as_text()
 	file.close()
 	var json := JSON.new()
 	if json.parse(text) != OK or not (json.data is Dictionary):
 		_recover_broken_file()
+		if not FileAccess.file_exists(path) and _restore_profile_backup():
+			return load_profile()
 		return false
 	var source_version := maxi(1, _safe_int(json.data.get("version", 1)))
+	if source_version > SCHEMA_VERSION:
+		unsupported_schema_version = source_version
+		storage_warning = "future_schema"
+		_write_protected = true
+		return false
 	data = _sanitize_profile(json.data, source_version < SCHEMA_VERSION)
+	_cleanup_profile_backups()
 	if source_version < SCHEMA_VERSION:
-		save_profile()
+		if not save_profile():
+			storage_warning = "migration_save_failed"
+			return false
 	return true
 
 func save_profile() -> bool:
-	data = _sanitize_profile(data, false)
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
+	if _write_protected:
 		return false
-	file.store_string(JSON.stringify(data, "\t"))
+	data = _sanitize_profile(data, false)
+	var serialized := JSON.stringify(data, "\t")
+	var serialized_size := serialized.to_utf8_buffer().size()
+	if serialized_size > MAX_PROFILE_BYTES:
+		storage_warning = "size_limit"
+		return false
+	var temp_path := path + ".tmp"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
+	if file == null:
+		storage_warning = "write_failed"
+		return false
+	file.store_string(serialized)
 	file.flush()
+	var write_ok := file.get_error() == OK and file.get_length() == serialized_size
 	file.close()
+	if not write_ok:
+		_remove_file_if_present(temp_path)
+		storage_warning = "write_failed"
+		return false
+	if not _replace_profile_file(temp_path):
+		_remove_file_if_present(temp_path)
+		if storage_warning != "backup_restore_failed":
+			storage_warning = "replace_failed"
+		return false
+	_cleanup_profile_backups()
+	storage_warning = ""
 	return true
+
+func _replace_profile_file(temp_path: String) -> bool:
+	if DirAccess.rename_absolute(temp_path, path) == OK:
+		return true
+	if not FileAccess.file_exists(path):
+		return false
+	var backup_path := _unique_profile_backup_path()
+	if backup_path.is_empty() or DirAccess.rename_absolute(path, backup_path) != OK:
+		return false
+	if DirAccess.rename_absolute(temp_path, path) == OK:
+		_remove_file_if_present(backup_path)
+		return true
+	if DirAccess.rename_absolute(backup_path, path) != OK:
+		storage_warning = "backup_restore_failed"
+	return false
+
+func _restore_profile_backup() -> bool:
+	if FileAccess.file_exists(path):
+		return true
+	for candidate in _profile_backup_candidates():
+		if not FileAccess.file_exists(candidate):
+			continue
+		if DirAccess.rename_absolute(candidate, path) == OK:
+			return true
+		storage_warning = "backup_restore_failed"
+		_write_protected = true
+		return false
+	return false
+
+func _unique_profile_backup_path() -> String:
+	for candidate in _profile_backup_candidates():
+		if not FileAccess.file_exists(candidate):
+			return candidate
+	return ""
+
+func _profile_backup_candidates() -> Array[String]:
+	var candidates: Array[String] = []
+	for suffix in range(MAX_RECOVERY_FILES):
+		candidates.append(path + ".bak" if suffix == 0 else path + ".bak.%d" % suffix)
+	return candidates
+
+func _cleanup_profile_backups() -> void:
+	for candidate in _profile_backup_candidates():
+		_remove_file_if_present(candidate)
+
+func _remove_file_if_present(candidate: String) -> void:
+	if FileAccess.file_exists(candidate):
+		DirAccess.remove_absolute(candidate)
 
 func get_profile() -> Dictionary:
 	return data.duplicate(true)
@@ -244,4 +339,8 @@ func _recover_broken_file() -> void:
 		suffix += 1
 		broken_path = path + ".broken.%d" % suffix
 	if FileAccess.file_exists(path):
-		DirAccess.rename_absolute(path, broken_path)
+		if DirAccess.rename_absolute(path, broken_path) == OK:
+			storage_warning = "corrupt_recovered"
+		else:
+			storage_warning = "broken_recovery_failed"
+			_write_protected = true

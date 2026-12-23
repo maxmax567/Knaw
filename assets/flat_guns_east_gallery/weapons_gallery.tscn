@@ -1,0 +1,435 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Pistol_Compact_East.glb" id="model_1"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Pistol_Full_East.glb" id="model_2"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Rifle_Assault_East.glb" id="model_3"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Rifle_Battle_East.glb" id="model_4"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Shotgun_Auto_East.glb" id="model_5"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Shotgun_Pump_East.glb" id="model_6"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/SMG_Compact_East.glb" id="model_7"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/SMG_Full_East.glb" id="model_8"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Sniper_Material_East.glb" id="model_9"]
+[ext_resource type="PackedScene" path="res://assets/flat_guns_east_gallery/models/Sniper_Rifle_East.glb" id="model_10"]
+
+[sub_resource type="Environment" id="Environment_gallery"]
+background_mode = 1
+background_color = Color(0.025, 0.04, 0.07, 1)
+ambient_light_source = 1
+ambient_light_color = Color(0.52, 0.59, 0.7, 1)
+ambient_light_energy = 0.8
+reflected_light_source = 1
+
+[sub_resource type="StandardMaterial3D" id="Material_floor"]
+albedo_color = Color(0.035, 0.052, 0.075, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Material_plinth"]
+albedo_color = Color(0.12, 0.17, 0.23, 1)
+metallic = 0.12
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Material_accent"]
+albedo_color = Color(0.11, 0.78, 0.68, 1)
+emission_enabled = true
+emission = Color(0.025, 0.25, 0.2, 1)
+emission_energy_multiplier = 0.55
+roughness = 0.36
+
+[sub_resource type="BoxMesh" id="Mesh_floor"]
+material = SubResource("Material_floor")
+size = Vector3(28, 0.2, 18)
+
+[sub_resource type="BoxMesh" id="Mesh_plinth"]
+material = SubResource("Material_plinth")
+size = Vector3(2.28, 0.18, 1.54)
+
+[sub_resource type="BoxMesh" id="Mesh_accent"]
+material = SubResource("Material_accent")
+size = Vector3(1.78, 0.018, 0.045)
+
+[node name="WeaponsGallery" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_gallery")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, -24, 0)
+light_color = Color(0.82, 0.9, 1, 1)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="FillLight" type="OmniLight3D" parent="."]
+position = Vector3(-3, 4.5, 4)
+light_color = Color(0.37, 0.75, 0.82, 1)
+light_energy = 0.7
+omni_range = 14.0
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.12, 0)
+mesh = SubResource("Mesh_floor")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 6.8, 10.2)
+rotation_degrees = Vector3(-31, 0, 0)
+fov = 38.0
+current = true
+
+[node name="Station_01_PistolCompact" type="Node3D" parent="."]
+position = Vector3(-5, 0, 1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_01_PistolCompact"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_01_PistolCompact"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_01_PistolCompact" instance=ExtResource("model_1")]
+position = Vector3(0.054, 0.343, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(2.20, 2.20, 2.20)
+
+[node name="Name" type="Label3D" parent="Station_01_PistolCompact"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "SIN GMDL DIRECTO"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_01_PistolCompact"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "Extra del pack · sin GMDL directo"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_02_PistolFull" type="Node3D" parent="."]
+position = Vector3(-2.5, 0, 1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_02_PistolFull"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_02_PistolFull"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_02_PistolFull" instance=ExtResource("model_2")]
+position = Vector3(0.053, 0.388, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(2.20, 2.20, 2.20)
+
+[node name="Name" type="Label3D" parent="Station_02_PistolFull"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "DESERT EAGLE"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_02_PistolFull"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "desert_eagle.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_03_AssaultRifle" type="Node3D" parent="."]
+position = Vector3(0, 0, 1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_03_AssaultRifle"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_03_AssaultRifle"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_03_AssaultRifle" instance=ExtResource("model_3")]
+position = Vector3(-0.021, 0.341, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.00, 1.00, 1.00)
+
+[node name="Name" type="Label3D" parent="Station_03_AssaultRifle"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "AK-12 / M4A1"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_03_AssaultRifle"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "ak12.gmdl + m4a1.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_04_BattleRifle" type="Node3D" parent="."]
+position = Vector3(2.5, 0, 1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_04_BattleRifle"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_04_BattleRifle"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_04_BattleRifle" instance=ExtResource("model_4")]
+position = Vector3(-0.019, 0.329, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.00, 1.00, 1.00)
+
+[node name="Name" type="Label3D" parent="Station_04_BattleRifle"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "M14 EBR"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_04_BattleRifle"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "m14_ebr.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_05_AutoShotgun" type="Node3D" parent="."]
+position = Vector3(5, 0, 1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_05_AutoShotgun"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_05_AutoShotgun"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_05_AutoShotgun" instance=ExtResource("model_5")]
+position = Vector3(-0.034, 0.337, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.00, 1.00, 1.00)
+
+[node name="Name" type="Label3D" parent="Station_05_AutoShotgun"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "SPAS-12"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_05_AutoShotgun"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "spas12.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_06_PumpShotgun" type="Node3D" parent="."]
+position = Vector3(-5, 0, -1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_06_PumpShotgun"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_06_PumpShotgun"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_06_PumpShotgun" instance=ExtResource("model_6")]
+position = Vector3(0.018, 0.246, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.00, 1.00, 1.00)
+
+[node name="Name" type="Label3D" parent="Station_06_PumpShotgun"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "M870"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_06_PumpShotgun"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "m870.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_07_CompactSMG" type="Node3D" parent="."]
+position = Vector3(-2.5, 0, -1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_07_CompactSMG"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_07_CompactSMG"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_07_CompactSMG" instance=ExtResource("model_7")]
+position = Vector3(-0.074, 0.349, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.10, 1.10, 1.10)
+
+[node name="Name" type="Label3D" parent="Station_07_CompactSMG"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "P90 / VECTOR .45"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_07_CompactSMG"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "p90.gmdl + vector.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_08_FullSMG" type="Node3D" parent="."]
+position = Vector3(0, 0, -1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_08_FullSMG"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_08_FullSMG"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_08_FullSMG" instance=ExtResource("model_8")]
+position = Vector3(-0.054, 0.356, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(1.10, 1.10, 1.10)
+
+[node name="Name" type="Label3D" parent="Station_08_FullSMG"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "MP5"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_08_FullSMG"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "mp5.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_09_SniperMaterial" type="Node3D" parent="."]
+position = Vector3(2.5, 0, -1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_09_SniperMaterial"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_09_SniperMaterial"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_09_SniperMaterial" instance=ExtResource("model_9")]
+position = Vector3(0.112, 0.256, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(0.95, 0.95, 0.95)
+
+[node name="Name" type="Label3D" parent="Station_09_SniperMaterial"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "AWP · VARIANTE"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_09_SniperMaterial"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "Variante del pack · no es AWP exacta"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false
+
+[node name="Station_10_SniperRifle" type="Node3D" parent="."]
+position = Vector3(5, 0, -1.8)
+
+[node name="Plinth" type="MeshInstance3D" parent="Station_10_SniperRifle"]
+position = Vector3(0, 0.04, 0)
+mesh = SubResource("Mesh_plinth")
+
+[node name="Accent" type="MeshInstance3D" parent="Station_10_SniperRifle"]
+position = Vector3(0, 0.14, 0.69)
+mesh = SubResource("Mesh_accent")
+
+[node name="Asset" parent="Station_10_SniperRifle" instance=ExtResource("model_10")]
+position = Vector3(-0.007, 0.265, 0.000)
+rotation_degrees = Vector3(0, 90, 0)
+scale = Vector3(0.95, 0.95, 0.95)
+
+[node name="Name" type="Label3D" parent="Station_10_SniperRifle"]
+position = Vector3(0, 0.78, 0.62)
+billboard = 1
+text = "AWP"
+font_size = 28
+outline_size = 7
+pixel_size = 0.005
+modulate = Color(0.9, 0.96, 1, 1)
+shaded = false
+
+[node name="SourceName" type="Label3D" parent="Station_10_SniperRifle"]
+position = Vector3(0, 0.6, 0.62)
+billboard = 1
+text = "awp.gmdl"
+font_size = 16
+outline_size = 5
+pixel_size = 0.005
+modulate = Color(0.48, 0.68, 0.76, 1)
+shaded = false

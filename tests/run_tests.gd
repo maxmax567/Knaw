@@ -21,6 +21,11 @@ class DamageTarget:
     func take_damage(amount: float, _attacker_team: String, _attacker_name: String, _hit_pos: Vector3, _attacker_pos: Vector3) -> bool:
         damage_received += amount
         return true
+class FiringWeaponOwner:
+    extends CharacterBody3D
+    var fire_held := true
+    func network_fire_held() -> bool:
+        return fire_held
 
 var failures: Array[String] = []
 var assertions := 0
@@ -38,6 +43,7 @@ func _run() -> void:
     test_legacy_parser()
     test_invalid_parser()
     test_all_content()
+    await test_scene_map_support()
     await test_model_map_assets()
     test_training_range()
     test_postprocess_clamps()
@@ -56,6 +62,7 @@ func _run() -> void:
     test_special_attacks()
     await test_grenade_damage()
     await test_melee_attack()
+    await test_weapon_fire_rate()
     test_profile_progression()
     await test_loadout_gameplay()
     await test_f6_reload()
@@ -112,12 +119,46 @@ func test_all_content() -> void:
                 check_weapon("res://weapons/attachments/" + att_file)
             att_file = att_dir.get_next()
         att_dir.list_dir_end()
-    for map_path in ["res://maps/arena.map", "res://maps/ciudad.map", "res://maps/range.map", "res://maps/distrito_rojo.map"]:
+    for map_path in ["res://maps/arena.map", "res://maps/ciudad.map", "res://maps/range.map", "res://maps/distrito_rojo.map", "res://maps/christmas_2026.map"]:
         var builder := MapBuilderScript.new()
         var info: Dictionary = builder.build(map_path)
         check(str(info.get("name", "")) != "Sin nombre", "%s carga y da nombre" % map_path)
         check(int(info.get("geometry_count", 0)) > 0, "%s calcula complejidad" % map_path)
         builder.free()
+
+func test_scene_map_support() -> void:
+    var scene_path := "res://tests/fixtures/scene_map.tscn"
+    var builder := MapBuilderScript.new()
+    var info: Dictionary = builder.build(scene_path)
+    check(str(info.get("name", "")) == "Scene Arena", "la escena de mapa usa metadata como nombre visible")
+    check(str(info.get("meta", {}).get("author", "")) == "Knaw tests" and str(info.get("meta", {}).get("modes", "")) == "TDM", "la escena de mapa conserva metadata de catálogo")
+    var spawns: Dictionary = info.get("spawns", {})
+    var team_a: Array = spawns.get("A", [])
+    var team_b: Array = spawns.get("B", [])
+    check(team_a.size() == 1 and team_b.size() == 1, "la escena recopila spawns A/B desde grupos")
+    if team_a.size() == 1:
+        check((team_a[0]["position"] as Vector3).is_equal_approx(Vector3(2, 0.1, 3)) and absf(float(team_a[0]["yaw_deg"]) - 90.0) < 0.1, "el spawn de escena conserva posición global y yaw")
+    check(info.get("waypoints", []).size() == 2 and info.get("navigation_links", []).size() == 1 and bool(info["navigation_links"][0].get("jump", false)), "la escena resuelve waypoints y navlink aunque el nodo de enlace aparezca primero")
+    check(info.get("zones", []).size() == 1 and is_equal_approx(float(info["zones"][0].get("slow", 0.0)), 0.6), "la escena importa metadatos de zona")
+    check(builder.named_objects.has("test_lamp") and int(info.get("geometry_count", 0)) > 0, "la escena registra objetos nombrados y complejidad")
+    builder.free()
+
+    var menu: CanvasLayer = MenuScript.new()
+    menu.set("map_catalog_folder", "res://tests/fixtures")
+    root.add_child(menu)
+    var scene_index := -1
+    for index in range(menu.map_list.item_count):
+        if str(menu.map_list.get_item_metadata(index)) == scene_path:
+            scene_index = index
+            break
+    check(scene_index >= 0, "el menú descubre escenas .tscn en el catálogo de mapas")
+    if scene_index >= 0:
+        check(menu.map_list.get_item_text(scene_index).contains("Scene Arena"), "el menú muestra map_name de la escena")
+        menu.map_list.select(scene_index)
+        menu.call("update_meta_label")
+        check(menu.meta_label.text.contains("Knaw tests") and menu.meta_label.text.contains("2-8"), "el menú presenta autor y jugadores de la metadata de escena")
+    menu.queue_free()
+    await process_frame
 
 func test_model_map_assets() -> void:
     var builder := MapBuilderScript.new()
@@ -348,25 +389,34 @@ func test_runtime_navmesh() -> void:
     check(region != null and region.enabled and int(builder.get("navigation_polygon_count")) > 0, "el navmesh horneado se asigna a una NavigationRegion3D activa")
     if region != null and region.enabled:
         var nav_map: RID = region.get_navigation_map()
+        var region_rid: RID = region.get_rid()
+        var map_synced := await _wait_for_navigation_sync(nav_map, region_rid)
+        check(map_synced, "el mapa de navegación incorpora la región horneada antes de consultarlo")
         var route := PackedVector3Array()
-        for _attempt in range(30):
-            await physics_frame
-            route = NavigationServer3D.map_get_path(nav_map, Vector3(-5.0, 0.05, 0.0), Vector3(5.0, 0.05, 0.0), false, 1)
-            if route.size() > 2:
-                break
+        if map_synced:
+            for _attempt in range(30):
+                await physics_frame
+                route = NavigationServer3D.map_get_path(nav_map, Vector3(-5.0, 0.05, 0.0), Vector3(5.0, 0.05, 0.0), false, 1)
+                if route.size() > 2:
+                    break
         check(route.size() > 2, "el servidor devuelve una ruta que rodea la pared del mapa")
         var bot := CharacterBody3D.new()
         bot.set_script(BotScript)
         bot.position = Vector3(-5.0, 0.3, 0.0)
         root.add_child(bot)
+        await physics_frame
+        var agent_map: RID = bot.navigation_agent.get_navigation_map()
+        var agent_synced := agent_map.is_valid() and agent_map == nav_map and NavigationServer3D.map_get_regions(agent_map).has(region_rid)
+        check(agent_synced, "NavigationAgent3D queda sincronizado con el mapa antes de pedir su ruta")
         var bot_target := Vector3(5.0, 0.3, 0.0)
         var agent_path := PackedVector3Array()
-        for _attempt in range(30):
-            await physics_frame
-            bot_target = bot.call("route_move_target", Vector3(5.0, 0.3, 0.0), 1.0 / 60.0)
-            agent_path = bot.navigation_agent.get_current_navigation_path()
-            if agent_path.size() > 2:
-                break
+        if agent_synced:
+            for _attempt in range(30):
+                await physics_frame
+                bot_target = bot.call("route_move_target", Vector3(5.0, 0.3, 0.0), 1.0 / 60.0)
+                agent_path = bot.navigation_agent.get_current_navigation_path()
+                if agent_path.size() > 2:
+                    break
         check(agent_path.size() > 2, "el bot obtiene la ruta de superficie con NavigationAgent3D")
         check(bot_target.distance_to(Vector3(5.0, 0.3, 0.0)) > 1.0, "el bot recibe el siguiente punto de la ruta y no cruza la pared en línea recta")
         bot.queue_free()
@@ -374,6 +424,26 @@ func test_runtime_navmesh() -> void:
     await process_frame
     if FileAccess.file_exists(path):
         DirAccess.remove_absolute(path)
+
+func _wait_for_navigation_sync(nav_map: RID, expected_region: RID) -> bool:
+    if not nav_map.is_valid():
+        return false
+    var first_region_iteration := -1
+    for _frame in range(600):
+        await physics_frame
+        var iteration_id := NavigationServer3D.map_get_iteration_id(nav_map)
+        if iteration_id <= 0:
+            continue
+        var regions := NavigationServer3D.map_get_regions(nav_map)
+        if not regions.has(expected_region):
+            continue
+        if first_region_iteration < 0:
+            first_region_iteration = iteration_id
+            continue
+        if iteration_id > first_region_iteration:
+            await physics_frame
+            return NavigationServer3D.map_get_regions(nav_map).has(expected_region)
+    return false
 
 func check_weapon(path: String) -> void:
     var holder := Node3D.new()
@@ -395,6 +465,27 @@ func test_menu_discovers_weapons() -> void:
     check(ak12_found, "el menú descubre AK-12 en weapons/")
     check(m14_found, "el menú descubre M14 EBR en weapons/")
     check(menu.compare_button != null and menu.compare_button.text.contains("FALLOFF"), "el menú ofrece la comparativa gráfica de armas")
+    var preview: SubViewportContainer = menu.weapon_preview
+    check(preview != null and str(preview.get("current_model_filename")) == "Rifle_Assault_East.glb", "el arma seleccionada muestra el proxy GLB de su familia en el preview")
+    check(preview != null and str(menu.weapon_list.get_item_metadata(menu.weapon_list.get_selected_items()[0])).ends_with("/ak12.gmdl"), "el preview no sustituye ni convierte el recurso GMDL de estadísticas")
+    var mp5_index := -1
+    var awp_index := -1
+    for index in range(menu.weapon_list.item_count):
+        var weapon_path := str(menu.weapon_list.get_item_metadata(index))
+        if weapon_path.ends_with("/mp5.gmdl"):
+            mp5_index = index
+        elif weapon_path.ends_with("#AWP"):
+            awp_index = index
+    if mp5_index >= 0:
+        menu.weapon_list.select(mp5_index)
+        menu.call("update_weapon_preview")
+    check(mp5_index >= 0 and str(preview.get("current_model_filename")) == "SMG_Full_East.glb", "cambiar a MP5 actualiza el preview al proxy de subfusil")
+    var collection_path := str(menu.weapon_list.get_item_metadata(awp_index)) if awp_index >= 0 else ""
+    var collection_preview := bool(preview.call("set_weapon_path", collection_path))
+    check(awp_index >= 0 and collection_preview and str(preview.get("current_weapon_key")) == "awp.gmdl" and str(preview.get("current_model_filename")) == "Sniper_Rifle_East.glb", "el preview resuelve armas bloqueadas de una colección GMC sin alterar el bloqueo")
+    check(not bool(preview.call("set_weapon_path", "res://weapons/unmapped_preview.gmdl")) and preview.get("active_station") == null, "un arma sin mapping oculta el proxy anterior de forma segura")
+    menu.select_item_by_path(menu.weapon_list, "res://weapons/ak12.gmdl")
+    menu.call("update_weapon_preview")
     var urban_map_found := false
     for index in range(menu.map_list.item_count):
         if str(menu.map_list.get_item_metadata(index)).ends_with("/distrito_rojo.map"):
@@ -626,6 +717,24 @@ func test_static_batching() -> void:
     var builder := MapBuilderScript.new()
     root.add_child(builder)
     var info: Dictionary = builder.build(path)
+    var box_mesh_at_zero: Mesh
+    var box_mesh_at_four: Mesh
+    var box_mesh_uv_two: Mesh
+    var box_mesh_uv_three: Mesh
+    for candidate in builder.static_batch_candidates:
+        var candidate_transform: Transform3D = candidate["transform"]
+        var candidate_mesh: Mesh = candidate["mesh"]
+        var candidate_origin: Vector3 = candidate_transform.origin
+        if candidate_origin.distance_to(Vector3(0.0, 0.0, 0.0)) < 0.01:
+            box_mesh_at_zero = candidate_mesh
+        elif candidate_origin.distance_to(Vector3(4.0, 0.0, 0.0)) < 0.01:
+            box_mesh_at_four = candidate_mesh
+        elif candidate_origin.distance_to(Vector3(8.0, 0.0, 0.0)) < 0.01:
+            box_mesh_uv_two = candidate_mesh
+        elif candidate_origin.distance_to(Vector3(12.0, 0.0, 0.0)) < 0.01:
+            box_mesh_uv_three = candidate_mesh
+    check(box_mesh_at_zero != null and box_mesh_at_zero == box_mesh_at_four, "cajas de igual tamaño y UV comparten una malla generada")
+    check(box_mesh_uv_two != null and box_mesh_uv_three != null and box_mesh_uv_two != box_mesh_uv_three, "cajas con UV distintos mantienen mallas separadas")
     check(int(info.get("static_instanced_sources", 0)) == 8, "cajas, cilindros, esferas y conos idénticos se instancian en MultiMesh")
     check(int(info.get("static_merged_batches", 0)) == 2 and int(info.get("static_batch_sources", 0)) == 13, "cajas y peldaños se fusionan conservando dos zonas")
     check(int(info.get("static_batch_count", 0)) == 6, "se crean cuatro MultiMesh y dos fusiones")
@@ -774,6 +883,23 @@ func test_melee_attack() -> void:
     check(not weapon.melee_attack(), "melee respeta su cooldown")
     body.free()
     target.free()
+    await process_frame
+
+func test_weapon_fire_rate() -> void:
+    var body := FiringWeaponOwner.new()
+    root.add_child(body)
+    var camera := Camera3D.new()
+    body.add_child(camera)
+    var weapon: Node3D = WeaponScript.new()
+    body.add_child(weapon)
+    weapon.setup(camera, body, "res://weapons/mp5.gmdl", "A", [])
+    weapon.fire_block_timer = 0.0
+    var initial_ammo := int(weapon.ammo)
+    for _frame in range(30):
+        weapon.update_weapon(1.0 / 60.0, true, false, false, true, 0.0, false, false)
+    var shots_fired: int = initial_ammo - int(weapon.ammo)
+    check(shots_fired >= 5, "el arma del jugador respeta la cadencia del MP5 automático en medio segundo")
+    body.free()
     await process_frame
 
 func test_profile_progression() -> void:

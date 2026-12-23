@@ -9,6 +9,7 @@ signal navigation_bake_finished(success: bool, polygon_count: int)
 
 var materials: Dictionary = {}
 var material_cache: Dictionary = {}
+var geometry_mesh_cache: Dictionary = {}
 var map_name := "Sin nombre"
 var spawn_position := Vector3(0.0, 0.1, 30.0)
 var spawn_yaw_deg := 0.0
@@ -59,6 +60,7 @@ func build(path: String) -> Dictionary:
     source_line_numbers.clear()
     materials.clear()
     material_cache.clear()
+    geometry_mesh_cache.clear()
     spawns = {"A": [], "B": []}
     waypoints.clear()
     waypoint_ids.clear()
@@ -88,6 +90,8 @@ func build(path: String) -> Dictionary:
     environment.clear()
     meta.clear()
     flicker_lights.clear()
+    if path.get_extension().to_lower() in ["tscn", "scn"]:
+        return build_scene_map(path)
     var lines: PackedStringArray = expand_includes(path, [])
     if lines.is_empty():
         push_error("MapBuilder: no puedo abrir " + path)
@@ -194,6 +198,116 @@ func build(path: String) -> Dictionary:
     if is_inside_tree():
         call_deferred("start_navigation_bake")
     return result()
+
+func build_scene_map(path: String) -> Dictionary:
+    var packed_scene := ResourceLoader.load(path) as PackedScene
+    if packed_scene == null:
+        push_error("MapBuilder: no puedo cargar la escena de mapa " + path)
+        return result()
+    var instance: Node = packed_scene.instantiate()
+    var scene_root := instance as Node3D
+    if scene_root == null:
+        instance.free()
+        push_error("MapBuilder: la raíz de la escena de mapa debe ser Node3D: " + path)
+        return result()
+    add_child(scene_root)
+    root_map_path = path
+    map_name = str(scene_root.get_meta("map_name", scene_root.name)).strip_edges()
+    if map_name.is_empty():
+        map_name = path.get_file().get_basename()
+    for meta_key in ["author", "description", "players", "modes"]:
+        if scene_root.has_meta(meta_key):
+            meta[meta_key] = scene_root.get_meta(meta_key)
+    var extra_meta: Variant = scene_root.get_meta("map_meta", {})
+    if extra_meta is Dictionary:
+        meta.merge(extra_meta, true)
+    var scene_environment: Variant = scene_root.get_meta("map_environment", {})
+    if scene_environment is Dictionary:
+        environment.merge(scene_environment, true)
+    if not scene_root.find_children("*", "WorldEnvironment", true, false).is_empty():
+        environment["scene_has_world_environment"] = true
+
+    var scene_nodes: Array[Node] = [scene_root]
+    scene_nodes.append_array(scene_root.find_children("*", "Node3D", true, false))
+    var scene_navlinks: Array[Node3D] = []
+    for node in scene_nodes:
+        var node_3d := node as Node3D
+        if node_3d == null:
+            continue
+        if node_3d.is_in_group("map_spawn_a"):
+            _append_scene_spawn("A", node_3d)
+        if node_3d.is_in_group("map_spawn_b"):
+            _append_scene_spawn("B", node_3d)
+        if node_3d.is_in_group("map_waypoint"):
+            var waypoint_id := str(node_3d.get_meta("waypoint_id", node_3d.name))
+            if waypoint_id.is_empty() or waypoint_ids.has(waypoint_id):
+                report_map_issue(0, "id de waypoint de escena vacío o duplicado '%s'" % waypoint_id, "error")
+            else:
+                waypoint_ids[waypoint_id] = waypoints.size()
+                waypoints.append(_scene_map_transform(node_3d).origin)
+        if node_3d.is_in_group("map_navlink"):
+            scene_navlinks.append(node_3d)
+        if node_3d.is_in_group("map_objective") and node_3d.has_signal("score_awarded"):
+            objectives.append(node_3d)
+        if node_3d.is_in_group("map_zone"):
+            var zone_transform := _scene_map_transform(node_3d)
+            zones.append({
+                "type": str(node_3d.get_meta("zone_type", "snow")),
+                "pos": zone_transform.origin,
+                "size": node_3d.get_meta("zone_size", Vector3(6.0, 2.0, 6.0)),
+                "slow": float(node_3d.get_meta("zone_slow", 0.55)),
+            })
+        if node_3d.is_in_group("map_named_object") or node_3d.has_meta("map_object_name"):
+            var object_name := str(node_3d.get_meta("map_object_name", node_3d.name))
+            if not object_name.is_empty():
+                if named_objects.has(object_name):
+                    report_map_issue(0, "nombre de objeto de escena duplicado '%s'" % object_name)
+                else:
+                    named_objects[object_name] = node_3d
+
+    for navlink in scene_navlinks:
+        _append_scene_navlink(navlink)
+    geometry_count = count_map_complexity()
+    if geometry_count > int(meta.get("max_objects", 1200)):
+        report_map_issue(0, "la escena genera %d objetos; supera el límite configurado (%d)" % [geometry_count, int(meta.get("max_objects", 1200))])
+    if is_inside_tree():
+        call_deferred("start_navigation_bake")
+    return result()
+
+func _append_scene_spawn(team: String, marker: Node3D) -> void:
+    var spawn_list: Array = spawns[team]
+    var marker_transform := _scene_map_transform(marker)
+    var spawn := {"position": marker_transform.origin, "yaw_deg": rad_to_deg(marker_transform.basis.get_euler().y)}
+    spawn_list.append(spawn)
+    spawns[team] = spawn_list
+    if spawns["A"].size() + spawns["B"].size() == 1:
+        spawn_position = spawn["position"]
+        spawn_yaw_deg = spawn["yaw_deg"]
+
+func _scene_map_transform(node: Node3D) -> Transform3D:
+    if node.is_inside_tree():
+        return node.global_transform
+    var result := node.transform
+    var current := node.get_parent() as Node3D
+    while current != null:
+        result = current.transform * result
+        if current == self:
+            break
+        current = current.get_parent() as Node3D
+    return result
+
+func _append_scene_navlink(marker: Node3D) -> void:
+    var from_id := str(marker.get_meta("from_id", ""))
+    var to_id := str(marker.get_meta("to_id", ""))
+    if not waypoint_ids.has(from_id) or not waypoint_ids.has(to_id):
+        report_map_issue(0, "navlink de escena refiere a un id de waypoint inexistente", "error")
+        return
+    var from_index := int(waypoint_ids[from_id])
+    var to_index := int(waypoint_ids[to_id])
+    if from_index == to_index:
+        report_map_issue(0, "navlink de escena no puede conectar un waypoint consigo mismo", "error")
+        return
+    navigation_links.append({"from": from_index, "to": to_index, "jump": bool(marker.get_meta("jump", false))})
 
 func start_navigation_bake() -> void:
     if not is_inside_tree() or navigation_bake_started:
@@ -610,6 +724,9 @@ func make_mesh(faces: Array, uv_options: Dictionary) -> ArrayMesh:
     return mesh
 
 func make_box_mesh(size: Vector3, uv_options: Dictionary) -> ArrayMesh:
+    var cache_key := geometry_mesh_cache_key("box", size, uv_options)
+    if geometry_mesh_cache.has(cache_key):
+        return geometry_mesh_cache[cache_key] as ArrayMesh
     var hx: float = size.x * 0.5
     var hy: float = size.y * 0.5
     var hz: float = size.z * 0.5
@@ -633,7 +750,12 @@ func make_box_mesh(size: Vector3, uv_options: Dictionary) -> ArrayMesh:
             "verts": [Vector3(-hx, -hy, -hz), Vector3(-hx, -hy, hz), Vector3(-hx, hy, hz), Vector3(-hx, hy, -hz)],
             "uvs": [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]},
     ]
-    return make_mesh(faces, uv_options)
+    var mesh := make_mesh(faces, uv_options)
+    geometry_mesh_cache[cache_key] = mesh
+    return mesh
+
+func geometry_mesh_cache_key(kind: String, size: Vector3, uv_options: Dictionary) -> String:
+    return "%s:%s:%s" % [kind, str(size), str(uv_options)]
 
 # Cuna: arista alta atras (-z), pendiente bajando hacia +z, base plana.
 # Con rot 0 180 0 la pendiente sube hacia +z; rot 0 90 0 sube hacia +x.
@@ -648,6 +770,9 @@ func wedge_points(size: Vector3) -> PackedVector3Array:
     ])
 
 func make_wedge_mesh(size: Vector3, uv_options: Dictionary) -> ArrayMesh:
+    var cache_key := geometry_mesh_cache_key("wedge", size, uv_options)
+    if geometry_mesh_cache.has(cache_key):
+        return geometry_mesh_cache[cache_key] as ArrayMesh
     var p: PackedVector3Array = wedge_points(size)
     var slope_normal := Vector3(0.0, size.z, size.y).normalized()
     var faces: Array = [
@@ -667,7 +792,9 @@ func make_wedge_mesh(size: Vector3, uv_options: Dictionary) -> ArrayMesh:
             "verts": [p[2], p[1], p[5]],
             "uvs": [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)]},
     ]
-    return make_mesh(faces, uv_options)
+    var mesh := make_mesh(faces, uv_options)
+    geometry_mesh_cache[cache_key] = mesh
+    return mesh
 
 # ---------- Geometria ----------
 
@@ -1104,14 +1231,18 @@ func register_static_batch_candidate(tokens: PackedStringArray, root_node: Node3
             continue
         var transform := static_batch_local_transform(visual)
         var arrays: Array = visual.mesh.surface_get_arrays(0)
+        var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
         var chunk := static_batch_chunk_key(transform.origin)
-        var signature := "%d:%s:%s:%s" % [material.get_instance_id(), str(arrays[Mesh.ARRAY_VERTEX]), str(arrays[Mesh.ARRAY_TEX_UV]), chunk]
+        var geometry_hash: int = hash(vertices) * 31 + hash(uvs)
         static_batch_candidates.append({
             "visual": visual,
             "mesh": visual.mesh,
             "material": material,
             "transform": transform,
-            "signature": signature,
+            "vertices": vertices,
+            "uvs": uvs,
+            "geometry_hash": geometry_hash,
             "group": "%d:%s" % [material.get_instance_id(), chunk],
         })
 
@@ -1137,15 +1268,26 @@ func finalize_static_batches() -> void:
             groups[group_key] = []
         groups[group_key].append(candidate)
     for group_value in groups.values():
-        var by_signature: Dictionary = {}
+        var groups_by_hash: Dictionary = {}
+        var geometry_groups: Array[Array] = []
         for candidate in group_value:
-            var signature := str(candidate["signature"])
-            if not by_signature.has(signature):
-                by_signature[signature] = []
-            by_signature[signature].append(candidate)
+            var geometry_hash: int = int(candidate["geometry_hash"])
+            var hash_bucket: Array = groups_by_hash.get(geometry_hash, [])
+            var matched := false
+            for group_index in range(hash_bucket.size()):
+                var identical: Array = hash_bucket[group_index]
+                var representative: Dictionary = identical[0]
+                if representative["vertices"] == candidate["vertices"] and representative["uvs"] == candidate["uvs"]:
+                    identical.append(candidate)
+                    matched = true
+                    break
+            if not matched:
+                var identical: Array = [candidate]
+                hash_bucket.append(identical)
+                geometry_groups.append(identical)
+            groups_by_hash[geometry_hash] = hash_bucket
         var remaining: Array[Dictionary] = []
-        for signature in by_signature:
-            var identical: Array = by_signature[signature]
+        for identical in geometry_groups:
             if identical.size() >= 2 and create_static_multimesh_batch(identical):
                 continue
             remaining.append_array(identical)
@@ -1620,7 +1762,7 @@ func run_event(event: String, body: Node3D) -> void:
                 Sounds.play_3d(self, "assets/sounds/ui_click.wav", node.global_position, -8.0, 0.8)
         "light":
             if parts.size() > 2 and named_objects.has(parts[1]):
-                var light := named_objects[parts[1]] as OmniLight3D
+                var light := named_objects[parts[1]] as Light3D
                 if light:
                     match parts[2]:
                         "on":

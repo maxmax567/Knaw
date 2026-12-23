@@ -1,6 +1,6 @@
 # Formato `.map`
 
-Un mapa es un archivo de texto en `maps/`. El menú descubre los `.map` al construirse y muestra `map "Nombre"`. Los mapas pueden incluir otros archivos para materiales o prefabs.
+Un mapa puede ser un archivo de texto `.map` o una escena Godot `.tscn`/`.scn` dentro de `maps/`. El menú descubre los tres formatos al construirse y muestra `map "Nombre"` para `.map`; las escenas usan el nombre raíz o su metadata `map_name`. Mientras el menú está abierto, los cambios se detectan por sondeo cada 1,5 s y **ACTUALIZAR** fuerza un nuevo escaneo. Los `.map` pueden incluir otros archivos para materiales o prefabs.
 
 ## Reglas generales y spawns
 
@@ -19,9 +19,26 @@ waypoint id tejado pos 3 2.5 -8
 navlink from plaza to tejado jump
 ```
 
-Se pueden declarar varios spawns por equipo; se elige uno del equipo para la partida y respawn. `spawn pos ...` sin equipo pertenece a A por compatibilidad. Un waypoint puede conservar la forma legacy `waypoint pos x y z` o declarar un ID único con `waypoint id <id> pos x y z`; los IDs permiten crear enlaces explícitos. `navlink from <id> to <id> [jump]` se resuelve después de leer todos los waypoints, conecta ambos sentidos y emite diagnóstico si falta un ID o el enlace se apunta a sí mismo. `jump` marca un salto que el bot intenta al acercarse al extremo de salida.
+Se pueden declarar varios spawns por equipo. La selección inicial local, la asignación ENet del host y los spawns iniciales/de respawn de bots priorizan puntos a 12 m o más del enemigo más cercano, usando distancia horizontal; si ninguno cumple, eligen el de menor riesgo y conservan un desempate determinista según el índice fallback. En la reaparición de jugadores humanos sigue activo el selector aleatorio existente. `spawn pos ...` sin equipo pertenece a A por compatibilidad. Un waypoint puede conservar la forma legacy `waypoint pos x y z` o declarar un ID único con `waypoint id <id> pos x y z`; los IDs permiten crear enlaces explícitos. `navlink from <id> to <id> [jump]` se resuelve después de leer todos los waypoints, conecta ambos sentidos y emite diagnóstico si falta un ID o el enlace se apunta a sí mismo. `jump` marca un salto que el bot intenta al acercarse al extremo de salida.
 
 Al cargar el mapa en el árbol de escena, `MapBuilder` hornea un `NavigationMesh` asíncrono a partir de colisionadores estáticos de la capa 1 y activa una `NavigationRegion3D` si el bake produce polígonos. Los bots usan `NavigationAgent3D` para seguir esas superficies; la geometría dinámica no se incluye ni provoca un nuevo bake durante la partida. Dijkstra sigue disponible como fallback: conecta automáticamente waypoints a ≤14 m, con diferencia vertical ≤2 m y línea despejada; los `navlink` permiten atravesar discontinuidades mayores y `jump` conserva el salto explícito. La evitación local sigue activa. Si no hay waypoints, se usan posiciones de spawn/centro como fallback. `meta modes "PRACTICE"` marca un mapa de práctica y el menú fija los bots en cero.
+
+## Mapas como escenas Godot
+
+Una escena de mapa debe tener una raíz `Node3D`; su contenido se instancia bajo `MapBuilder` y participa en el bake asíncrono de navegación. Los marcadores son nodos `Marker3D` (o cualquier `Node3D`) en estos grupos:
+
+| Grupo | Uso |
+|---|---|
+| `map_spawn_a` / `map_spawn_b` | Punto de aparición del equipo; posición global y yaw global se leen del nodo. Añade uno o más por equipo. |
+| `map_waypoint` | Punto de ruta de bot. La metadata opcional `waypoint_id` fija su identificador; si falta, se usa el nombre del nodo. |
+| `map_navlink` | Enlace entre waypoints. Requiere metadata `from_id` y `to_id`; `jump = true` marca un salto. |
+| `map_objective` | Nodo existente con señal `score_awarded`, como los objetivos de Knaw. |
+| `map_zone` | Volumen lógico descrito por metadata opcional `zone_type`, `zone_size` (`Vector3`) y `zone_slow`. El origen es la posición global del nodo. |
+| `map_named_object` | Objeto que podrá controlarse con triggers de escena; su nombre opcional se establece con metadata `map_object_name` (si no, se usa el nombre del nodo). |
+
+En la raíz se puede definir metadata `map_name`, `author`, `description`, `players` y `modes`. También se acepta un diccionario `map_meta` con esos campos y `map_environment` para los mismos valores de ambiente usados por `.map`. Si la escena incluye un `WorldEnvironment`, se conserva en lugar de crear el entorno predeterminado. Las escenas pueden usar luces, mallas, colisionadores y scripts nativos; los objetivos deben conservar la señal esperada y los cuerpos estáticos deben usar la capa de colisión 1 para contribuir al navmesh. Los grupos de escenas no generan batching automático. Los `.tscn`/`.scn` del proyecto se pueden jugar en local y seleccionar en el modo LAN si todos los participantes tienen los mismos recursos del proyecto.
+
+El mapa `maps/christmas_2026.map` usa el formato de texto existente, se descubre automáticamente y sirve como arena TDM de dos niveles con spawns, waypoints, enlaces de escalera, luces, nieve y triggers.
 
 ## Materiales, geometría y UV
 
@@ -91,7 +108,7 @@ trigger pos 0 1 0 size 4 3 4 on_enter "message:Hola" once 1 team A
 
 Los pickups de salud restauran hasta 40 puntos; los de munición rellenan arma/reserva y reponen granadas según la configuración. `respawn` controla el tiempo de reaparición; 0 los deja agotados después de usarlos. Los objetivos `hill` y `dom` se capturan si solo hay un equipo presente y puntúan periódicamente mientras el equipo conserve control. `team` fija el propietario inicial.
 
-`door` crea una puerta interactiva; el jugador la activa con **E**. Los triggers admiten `on_enter`, `once` y filtro `team`. Eventos: `message:texto`, `toggle:nombre`, `show:nombre`, `hide:nombre`, `light:nombre:on|off|toggle`, `heal:50`, `ammo`, `sound:ruta`, `kill` o `damage`. Las acciones `toggle/show/hide` buscan objetos declarados con `name`; `light:` controla luces omni nombradas.
+`door` crea una puerta interactiva; el jugador la activa con **E**. Los triggers admiten `on_enter`, `once` y filtro `team`. Eventos: `message:texto`, `toggle:nombre`, `show:nombre`, `hide:nombre`, `light:nombre:on|off|toggle`, `heal:50`, `ammo`, `sound:ruta`, `kill` o `damage`. Las acciones `toggle/show/hide` buscan objetos declarados con `name`; `light:` enciende, apaga o alterna luces `OmniLight3D` y `SpotLight3D` nombradas.
 
 ## Includes, prefabs y repetición
 

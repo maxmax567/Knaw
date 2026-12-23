@@ -14,9 +14,12 @@ const Gmdl := preload("res://scripts/gmdl.gd")
 const ProfileStoreScript := preload("res://scripts/profile_store.gd")
 const ComparisonChartScript := preload("res://scripts/weapon_comparison_chart.gd")
 const LoadoutCatalog := preload("res://scripts/loadout_catalog.gd")
+const WeaponPreviewScript := preload("res://scripts/weapon_preview.gd")
 
 var map_list: ItemList
 var weapon_list: ItemList
+var weapon_preview: SubViewportContainer
+var preview_status_label: Label
 var team_a_button: Button
 var team_b_button: Button
 var bots_slider: HSlider
@@ -40,6 +43,12 @@ var network_window: Window
 var network_ip_input: LineEdit
 var network_port_input: SpinBox
 var network_status_label: Label
+var refresh_assets_button: Button
+var asset_refresh_timer: Timer
+var map_catalog_folder := "res://maps"
+var weapon_catalog_folder := "res://weapons"
+var attachment_catalog_folder := "res://weapons/attachments"
+var _last_asset_catalog_signature := ""
 
 const COL_BG := Color(0.03, 0.05, 0.09)
 const COL_PANEL := Color(0.07, 0.10, 0.16, 0.95)
@@ -103,6 +112,12 @@ func _ready() -> void:
     network_button.custom_minimum_size = Vector2(88, 36)
     network_button.pressed.connect(_open_network_window)
     header.add_child(network_button)
+    refresh_assets_button = Button.new()
+    refresh_assets_button.text = "ACTUALIZAR"
+    refresh_assets_button.custom_minimum_size = Vector2(104, 36)
+    refresh_assets_button.tooltip_text = "Busca mapas, armas y accesorios nuevos sin cerrar el menú."
+    refresh_assets_button.pressed.connect(refresh_asset_catalogs)
+    header.add_child(refresh_assets_button)
     _build_network_window()
     var header_rule := ColorRect.new()
     header_rule.color = Color(0.14, 0.22, 0.34)
@@ -227,6 +242,29 @@ func _ready() -> void:
     weapon_list.custom_minimum_size = Vector2(340, 132)
     weapon_list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
     opt_box.add_child(weapon_list)
+    var preview_card := make_card(Color(0.035, 0.055, 0.086))
+    preview_card.name = "WeaponPreviewCard"
+    preview_card.custom_minimum_size = Vector2(0, 198)
+    opt_box.add_child(preview_card)
+    var preview_margin := MarginContainer.new()
+    preview_margin.add_theme_constant_override("margin_left", 9)
+    preview_margin.add_theme_constant_override("margin_right", 9)
+    preview_margin.add_theme_constant_override("margin_top", 7)
+    preview_margin.add_theme_constant_override("margin_bottom", 7)
+    preview_card.add_child(preview_margin)
+    var preview_box := VBoxContainer.new()
+    preview_box.add_theme_constant_override("separation", 5)
+    preview_margin.add_child(preview_box)
+    preview_box.add_child(make_label("VISTA 3D · PROXY ORIENTATIVO", 11, COL_CYAN))
+    weapon_preview = WeaponPreviewScript.new() as SubViewportContainer
+    weapon_preview.name = "WeaponPreview"
+    weapon_preview.custom_minimum_size = Vector2(0, 142)
+    weapon_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    preview_box.add_child(weapon_preview)
+    preview_status_label = make_label("Arrastra para girar · el arma mantiene sus datos GMDL.", 10, COL_DIM)
+    preview_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    preview_status_label.custom_minimum_size = Vector2(0, 28)
+    preview_box.add_child(preview_status_label)
     compare_button = Button.new()
     compare_button.text = "COMPARAR ARMAS · DAÑO / FALLOFF"
     compare_button.custom_minimum_size = Vector2(0, 36)
@@ -321,7 +359,7 @@ func _ready() -> void:
     play_button.pressed.connect(_on_play)
     map_list.item_activated.connect(func(_index: int) -> void: _on_play())
     map_list.item_selected.connect(func(_index: int) -> void: click(); update_meta_label())
-    weapon_list.item_selected.connect(func(_index: int) -> void: click(); validate_selected_weapon(); persist_selected_loadout())
+    weapon_list.item_selected.connect(func(_index: int) -> void: click(); validate_selected_weapon(); update_weapon_preview(); persist_selected_loadout())
     loadout_option.item_selected.connect(_on_loadout_selected)
     var footer := HBoxContainer.new()
     footer.add_theme_constant_override("separation", 18)
@@ -331,16 +369,134 @@ func _ready() -> void:
     footer.add_child(make_label("F / F11  PANTALLA COMPLETA", 12, COL_DIM))
     footer.add_child(make_label("ESC  LIBERAR RATÓN", 12, COL_DIM))
     vbox.add_child(footer)
-    fill_list(map_list, "res://maps", ".map", "map")
-    fill_weapons()
-    fill_attachments()
+    fill_list(map_list, map_catalog_folder, [".map", ".tscn", ".scn"], "map")
+    fill_weapons(weapon_catalog_folder)
+    fill_attachments(attachment_catalog_folder)
     fill_loadout_options()
     mark_global_duplicate_names()
     apply_selected_loadout()
     update_meta_label()
     update_profile_status()
     validate_selected_weapon()
+    update_weapon_preview()
     play_button.disabled = map_list.item_count == 0 or weapon_list.item_count == 0
+    _last_asset_catalog_signature = _asset_catalog_signature()
+    asset_refresh_timer = Timer.new()
+    asset_refresh_timer.wait_time = 1.5
+    asset_refresh_timer.timeout.connect(_check_asset_catalog_changes)
+    add_child(asset_refresh_timer)
+    asset_refresh_timer.start()
+
+
+func refresh_asset_catalogs() -> void:
+    if map_list == null or weapon_list == null or profile_store == null:
+        return
+    var selected_map_path := selected_path(map_list)
+    var selected_weapon_path := selected_path(weapon_list)
+    var selected_attachments: Dictionary = {}
+    for slot_name in attachment_options:
+        selected_attachments[slot_name] = _selected_option_metadata(attachment_options[slot_name] as OptionButton)
+    var selected_loadout_values: Dictionary = {}
+    for field in loadout_selectors:
+        selected_loadout_values[field] = _selected_option_metadata(loadout_selectors[field] as OptionButton)
+    var selected_secondary_accessory := _selected_option_metadata(secondary_accessory_option)
+
+    map_list.clear()
+    weapon_list.clear()
+    for option_value in attachment_options.values():
+        (option_value as OptionButton).clear()
+    for option_value in loadout_selectors.values():
+        (option_value as OptionButton).clear()
+    if secondary_accessory_option != null:
+        secondary_accessory_option.clear()
+
+    fill_list(map_list, map_catalog_folder, [".map", ".tscn", ".scn"], "map")
+    fill_weapons(weapon_catalog_folder)
+    fill_attachments(attachment_catalog_folder)
+    fill_loadout_options()
+    mark_global_duplicate_names()
+
+    if selected_map_path != "":
+        select_item_by_path(map_list, selected_map_path)
+    if not _select_unlocked_weapon_by_path(selected_weapon_path):
+        select_first_unlocked_weapon()
+    for slot_name in attachment_options:
+        _restore_option_selection(attachment_options[slot_name] as OptionButton, str(selected_attachments.get(slot_name, "")))
+    for field in loadout_selectors:
+        _restore_option_selection(loadout_selectors[field] as OptionButton, str(selected_loadout_values.get(field, "")))
+    _restore_option_selection(secondary_accessory_option, selected_secondary_accessory)
+
+    update_meta_label()
+    update_profile_status()
+    validate_selected_weapon()
+    update_weapon_preview()
+    if play_button != null:
+        play_button.disabled = map_list.item_count == 0 or weapon_list.item_count == 0
+    _last_asset_catalog_signature = _asset_catalog_signature()
+
+
+func _check_asset_catalog_changes() -> void:
+    var current_signature := _asset_catalog_signature()
+    if current_signature != _last_asset_catalog_signature:
+        refresh_asset_catalogs()
+
+
+func _asset_catalog_signature() -> String:
+    var entries: Array[String] = []
+    _append_catalog_signature_entries(entries, map_catalog_folder, [".map", ".tscn", ".scn"])
+    _append_catalog_signature_entries(entries, weapon_catalog_folder, [".gmdl", ".gmcl"])
+    _append_catalog_signature_entries(entries, attachment_catalog_folder, [".gmat", ".gmdl"])
+    entries.sort()
+    return "\n".join(entries)
+
+
+func _append_catalog_signature_entries(entries: Array[String], folder: String, extensions: Array[String]) -> void:
+    var dir := DirAccess.open(folder)
+    if dir == null:
+        entries.append(folder + "|missing")
+        return
+    dir.list_dir_begin()
+    var file_name := dir.get_next()
+    while file_name != "":
+        if not dir.current_is_dir():
+            var lower := file_name.to_lower()
+            for extension in extensions:
+                if lower.ends_with(extension):
+                    var path := folder.path_join(file_name)
+                    entries.append("%s|%d" % [path, FileAccess.get_modified_time(path)])
+                    break
+        file_name = dir.get_next()
+    dir.list_dir_end()
+
+
+func _selected_option_metadata(option: OptionButton) -> String:
+    if option == null or option.selected < 0 or option.selected >= option.item_count:
+        return ""
+    return str(option.get_item_metadata(option.selected))
+
+
+func _restore_option_selection(option: OptionButton, metadata: String) -> void:
+    if option == null:
+        return
+    for index in range(option.item_count):
+        if str(option.get_item_metadata(index)) == metadata and not option.is_item_disabled(index):
+            option.select(index)
+            return
+    for index in range(option.item_count):
+        if not option.is_item_disabled(index):
+            option.select(index)
+            return
+    option.selected = -1
+
+
+func _select_unlocked_weapon_by_path(path: String) -> bool:
+    if path.is_empty() or weapon_list == null:
+        return false
+    for index in range(weapon_list.item_count):
+        if str(weapon_list.get_item_metadata(index)) == path and not weapon_list.is_item_disabled(index):
+            weapon_list.select(index)
+            return true
+    return false
 
 
 func update_meta_label() -> void:
@@ -350,17 +506,20 @@ func update_meta_label() -> void:
         bots_slider.editable = true
         return
     var meta: Dictionary = {}
-    var file := FileAccess.open(path, FileAccess.READ)
-    if file:
-        for line in file.get_as_text().split("\n"):
-            var trimmed: String = line.strip_edges()
-            if trimmed.begins_with("meta "):
-                var rest: String = trimmed.substr(5).strip_edges()
-                var space: int = rest.find(" ")
-                if space != -1:
-                    var key: String = rest.substr(0, space)
-                    var value: String = rest.substr(space + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
-                    meta[key] = value
+    if path.get_extension().to_lower() in ["tscn", "scn"]:
+        meta = _scene_map_data(path).get("meta", {})
+    else:
+        var file := FileAccess.open(path, FileAccess.READ)
+        if file:
+            for line in file.get_as_text().split("\n"):
+                var trimmed: String = line.strip_edges()
+                if trimmed.begins_with("meta "):
+                    var rest: String = trimmed.substr(5).strip_edges()
+                    var space: int = rest.find(" ")
+                    if space != -1:
+                        var key: String = rest.substr(0, space)
+                        var value: String = rest.substr(space + 1).strip_edges().trim_prefix("\"").trim_suffix("\"")
+                        meta[key] = value
     var parts: Array[String] = []
     if meta.has("author"):
         parts.append("por " + str(meta["author"]))
@@ -419,6 +578,7 @@ func apply_selected_loadout() -> void:
                 secondary_accessory_option.select(item_index)
                 break
     validate_selected_weapon()
+    update_weapon_preview()
 
 func persist_selected_loadout() -> void:
     if profile_store == null or weapon_list == null:
@@ -561,15 +721,19 @@ func make_team_button(text: String, color: Color, group: ButtonGroup) -> Button:
     return button
 
 # Escanea una carpeta y rellena la lista con "Nombre bonito  (archivo)".
-func fill_list(list: ItemList, folder: String, extension: String, name_command: String) -> void:
+func fill_list(list: ItemList, folder: String, extensions: Array[String], name_command: String) -> void:
     var files: Array[String] = []
     var dir := DirAccess.open(folder)
     if dir:
         dir.list_dir_begin()
         var file_name: String = dir.get_next()
         while file_name != "":
-            if not dir.current_is_dir() and file_name.to_lower().ends_with(extension):
-                files.append(file_name)
+            if not dir.current_is_dir():
+                var lower_name := file_name.to_lower()
+                for extension in extensions:
+                    if lower_name.ends_with(extension):
+                        files.append(file_name)
+                        break
             file_name = dir.get_next()
         dir.list_dir_end()
     files.sort()
@@ -583,9 +747,8 @@ func fill_list(list: ItemList, folder: String, extension: String, name_command: 
     if list.item_count > 0:
         list.select(0)
 
-func fill_weapons() -> void:
+func fill_weapons(folder: String = "res://weapons") -> void:
     # .gmdl sueltos y cada arma de los .gmcl como entrada propia.
-    var folder := "res://weapons"
     var files: Array[String] = []
     var dir := DirAccess.open(folder)
     if dir:
@@ -673,12 +836,11 @@ func mark_global_duplicate_names() -> void:
             if not option_text.contains("NOMBRE DUPLICADO"):
                 option.set_item_text(index, option_text + "  ⚠ NOMBRE DUPLICADO")
 
-func fill_attachments() -> void:
+func fill_attachments(folder: String = "res://weapons/attachments") -> void:
     for slot_name in attachment_options:
         var option: OptionButton = attachment_options[slot_name]
         option.add_item("Ninguno")
         option.set_item_metadata(0, "")
-    var folder := "res://weapons/attachments"
     var dir := DirAccess.open(folder)
     if dir == null:
         return
@@ -755,8 +917,27 @@ func _fill_catalog_selector(option: OptionButton, entries: Array, id_key: String
 func update_profile_status() -> void:
     if profile_status_label == null or profile_store == null:
         return
+    var future_version := int(profile_store.get("unsupported_schema_version"))
+    var storage_warning := str(profile_store.get("storage_warning"))
+    if future_version > 0:
+        profile_status_label.text = "PERFIL v%d · FORMATO NUEVO · solo lectura" % future_version
+        profile_status_label.add_theme_color_override("font_color", COL_ACCENT)
+        return
+    if storage_warning == "size_limit":
+        profile_status_label.text = "PERFIL > 512 KiB · datos protegidos"
+        profile_status_label.add_theme_color_override("font_color", COL_ACCENT)
+        return
+    if storage_warning == "corrupt_recovered":
+        profile_status_label.text = "PERFIL corrupto · copia .broken conservada"
+        profile_status_label.add_theme_color_override("font_color", COL_ACCENT)
+        return
+    if storage_warning in ["read_failed", "write_failed", "replace_failed", "migration_save_failed", "backup_restore_failed", "broken_recovery_failed"]:
+        profile_status_label.text = "PERFIL · aviso de almacenamiento; datos protegidos"
+        profile_status_label.add_theme_color_override("font_color", COL_ACCENT)
+        return
     var profile: Dictionary = profile_store.get_profile()
     profile_status_label.text = "PROGRESO  ·  NIVEL %d  ·  %d XP  ·  %d BAJAS" % [int(profile.get("level", 1)), int(profile.get("xp", 0)), int(profile.get("kills", 0))]
+    profile_status_label.add_theme_color_override("font_color", COL_DIM)
 
 func validate_selected_weapon() -> void:
     if weapon_diag_label == null:
@@ -787,6 +968,25 @@ func validate_selected_weapon() -> void:
     else:
         weapon_diag_label.text = "Avisos de contenido: " + " · ".join(messages)
         weapon_diag_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.32))
+
+func update_weapon_preview() -> void:
+    if weapon_preview == null or weapon_list == null or preview_status_label == null:
+        return
+    var path := selected_path(weapon_list)
+    var has_preview := bool(weapon_preview.call("set_weapon_path", path))
+    if not has_preview:
+        preview_status_label.text = "Sin proxy visual para esta arma · se conserva el recurso GMDL."
+        preview_status_label.add_theme_color_override("font_color", COL_DIM)
+        return
+    var model_filename := str(weapon_preview.get("current_model_filename"))
+    var selected := weapon_list.get_selected_items()
+    var display_name := model_filename
+    if not selected.is_empty():
+        var selected_text := weapon_list.get_item_text(selected[0])
+        var separator := selected_text.find("   (")
+        display_name = selected_text.substr(0, separator) if separator >= 0 else selected_text
+    preview_status_label.text = "%s · proxy %s\nEstadísticas y comportamiento: GMDL" % [display_name, model_filename]
+    preview_status_label.add_theme_color_override("font_color", COL_DIM)
 
 func _show_weapon_comparison() -> void:
     var primary_path := selected_path(weapon_list)
@@ -874,6 +1074,8 @@ func read_attachment_slot(path: String) -> String:
     return ""
 
 func read_display_name(path: String, command: String) -> String:
+    if command == "map" and path.get_extension().to_lower() in ["tscn", "scn"]:
+        return str(_scene_map_data(path).get("name", ""))
     var file := FileAccess.open(path, FileAccess.READ)
     if file == null:
         return ""
@@ -885,6 +1087,29 @@ func read_display_name(path: String, command: String) -> String:
             if first != -1 and last > first:
                 return trimmed.substr(first + 1, last - first - 1)
     return ""
+
+func _scene_map_data(path: String) -> Dictionary:
+    var packed_scene := ResourceLoader.load(path) as PackedScene
+    if packed_scene == null:
+        return {}
+    var scene_root := packed_scene.instantiate()
+    if not scene_root is Node3D:
+        scene_root.free()
+        return {}
+    var result := {
+        "name": str(scene_root.get_meta("map_name", scene_root.name)),
+        "meta": {},
+    }
+    var metadata: Dictionary = {}
+    for meta_key in ["author", "description", "players", "modes"]:
+        if scene_root.has_meta(meta_key):
+            metadata[meta_key] = scene_root.get_meta(meta_key)
+    var extra_meta: Variant = scene_root.get_meta("map_meta", {})
+    if extra_meta is Dictionary:
+        metadata.merge(extra_meta, true)
+    result["meta"] = metadata
+    scene_root.free()
+    return result
 
 func selected_path(list: ItemList) -> String:
     var selected: PackedInt32Array = list.get_selected_items()

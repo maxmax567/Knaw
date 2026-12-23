@@ -1,10 +1,11 @@
 extends SceneTree
 ## Smoke de multiplayer en dos procesos.
-## Uso: KNAW_SMOKE_ROLE=game_host|game_client|protocol_host|protocol_client
+## Uso: KNAW_SMOKE_ROLE=game_host|game_client|protocol_host|protocol_client|validation_host|validation_client
 ##      KNAW_SMOKE_PORT=24567 godot --headless --path . --script tests/test_network_smoke.gd
 
 const MainScript := preload("res://scripts/main.gd")
 const NetworkSessionScript := preload("res://scripts/network_session.gd")
+const Sounds := preload("res://scripts/sounds.gd")
 const PROTOCOL_VERSION := 2
 
 var network_session: Node
@@ -13,6 +14,10 @@ var test_role := ""
 var test_port := 24567
 var rejected_reason := ""
 var peer_was_disconnected := false
+var validation_inputs: Array[Dictionary] = []
+var validation_join_count := 0
+var validation_peer_disconnected := false
+var validation_rejection_reason := ""
 
 func _initialize() -> void:
     call_deferred("_run")
@@ -37,6 +42,10 @@ func _run() -> void:
             await _run_protocol_host()
         "protocol_client":
             await _run_protocol_client()
+        "validation_host":
+            await _run_validation_host()
+        "validation_client":
+            await _run_validation_client()
         _:
             _finish(1, "KNAW_SMOKE_ROLE no reconocido: %s" % test_role)
 
@@ -223,6 +232,85 @@ func _on_protocol_rejected(reason: String) -> void:
 func _on_peer_disconnected(_peer_id: int) -> void:
     peer_was_disconnected = true
 
+func _run_validation_host() -> void:
+    network_session.input_received.connect(_on_validation_input_received)
+    network_session.join_requested.connect(_on_validation_join_requested)
+    network_session.remote_peer_disconnected.connect(_on_validation_peer_disconnected)
+    var error: int = int(network_session.call("host", test_port))
+    if error != OK:
+        _finish(1, "no se pudo abrir el host de validación: %s" % network_session.get("last_error"))
+        return
+    var disconnected := await _wait_until(func() -> bool:
+        return validation_peer_disconnected
+    , 8.0)
+    if not disconnected:
+        _finish(1, "el cliente de validación no se desconectó tras una solicitud inválida")
+        return
+    await create_timer(0.15).timeout
+    if validation_join_count != 0:
+        _finish(1, "el host emitió join_requested para una configuración inválida")
+        return
+    if validation_inputs.size() != 1:
+        _finish(1, "el host aceptó un número inesperado de inputs: %d" % validation_inputs.size())
+        return
+    var received: Dictionary = validation_inputs[0]
+    var payload: Dictionary = received.get("payload", {})
+    if int(received.get("peer_id", -1)) <= 1 or int(payload.get("seq", -1)) != 42 or payload.size() != 8:
+        _finish(1, "el host no conservó únicamente el input válido de ocho campos")
+        return
+    _finish(0, "NETWORK VALIDATION HOST OK: inputs inválidos ignorados y configuración inválida no emitida")
+
+func _run_validation_client() -> void:
+    network_session.protocol_rejected.connect(_on_validation_rejected)
+    var error: int = int(network_session.call("join", "127.0.0.1", test_port))
+    if error != OK:
+        _finish(1, "no se pudo conectar para probar validación: %s" % network_session.get("last_error"))
+        return
+    var connected := await _wait_until(func() -> bool:
+        return str(network_session.get("role")) == "client"
+    , 5.0)
+    if not connected:
+        _finish(1, "el cliente de validación no conectó al servidor")
+        return
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION + 1, {"seq": 41})
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION, {})
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION, {"seq": -1})
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION, {"seq": "7"})
+    var oversized_payload := {"seq": 44}
+    for field_index in range(8):
+        oversized_payload["field_%d" % field_index] = field_index
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION, oversized_payload)
+    network_session.rpc_id(1, "_rpc_input", PROTOCOL_VERSION, {
+        "seq": 42,
+        "field_1": 1,
+        "field_2": 2,
+        "field_3": 3,
+        "field_4": 4,
+        "field_5": 5,
+        "field_6": 6,
+        "field_7": 7,
+    })
+    network_session.rpc_id(1, "_rpc_join_request", PROTOCOL_VERSION, {"name": "Smoke", "config": "not a dictionary"})
+    var rejected := await _wait_until(func() -> bool:
+        return not validation_rejection_reason.is_empty()
+    , 5.0)
+    if not rejected or not validation_rejection_reason.contains("no válida") or str(network_session.get("role")) != "offline":
+        _finish(1, "la solicitud de entrada mal formada no se rechazó correctamente")
+        return
+    _finish(0, "NETWORK VALIDATION CLIENT OK: límites de input y rechazo de configuración inválida")
+
+func _on_validation_input_received(peer_id: int, payload: Dictionary) -> void:
+    validation_inputs.append({"peer_id": peer_id, "payload": payload.duplicate(true)})
+
+func _on_validation_join_requested(_peer_id: int, _payload: Dictionary) -> void:
+    validation_join_count += 1
+
+func _on_validation_peer_disconnected(_peer_id: int) -> void:
+    validation_peer_disconnected = true
+
+func _on_validation_rejected(reason: String) -> void:
+    validation_rejection_reason = reason
+
 func _wait_until(predicate: Callable, timeout_seconds: float) -> bool:
     var deadline := Time.get_ticks_msec() + int(timeout_seconds * 1000.0)
     while Time.get_ticks_msec() < deadline:
@@ -237,8 +325,19 @@ func _finish(exit_code: int, message: String) -> void:
         network_session.call("stop")
     if is_instance_valid(app):
         app.free()
+    for audio_player in root.find_children("*", "AudioStreamPlayer", true, false):
+        audio_player.stop()
+        audio_player.stream = null
+        audio_player.free()
+    for audio_player in root.find_children("*", "AudioStreamPlayer3D", true, false):
+        audio_player.stop()
+        audio_player.stream = null
+        audio_player.free()
+    Sounds.cache.clear()
     call_deferred("_quit_after_cleanup", exit_code)
 
 func _quit_after_cleanup(exit_code: int) -> void:
     await process_frame
+    await process_frame
+    await create_timer(0.1).timeout
     quit(exit_code)

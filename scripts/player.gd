@@ -1187,7 +1187,7 @@ func physics_step(delta: float) -> void:
         sprint_latched = false
     pitch = clampf(pitch + weapon.consume_pitch_kick(), -1.45, 1.45)
     rotate_y(weapon.consume_yaw_kick())
-    current_sprinting = sprint_input() and input_dir.length() > 0.1 and not current_aiming and stance == Stance.STAND and not sliding and weapon.fire_block_timer <= 0.0
+    current_sprinting = sprint_input() and input_dir.length() > 0.1 and not current_aiming and stance == Stance.STAND and not sliding and weapon.fire_block_timer <= 0.0 and weapon.sprint_after_shot_timer <= 0.0
     if grounded_now and sprint_input() and not sliding and stance != Stance.STAND and input_dir.length() > 0.1:
         if set_stance(Stance.STAND):
             current_sprinting = true

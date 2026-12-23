@@ -1,0 +1,54 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+size = Vector3(20, 1, 20)
+
+[node name="SceneArena" type="Node3D"]
+metadata/map_name = "Scene Arena"
+metadata/author = "Knaw tests"
+metadata/description = "Fixture de mapa como escena"
+metadata/players = "2-8"
+metadata/modes = "TDM"
+
+[node name="Floor" type="StaticBody3D" parent="."]
+
+[node name="FloorCollider" type="CollisionShape3D" parent="Floor"]
+position = Vector3(0, -0.5, 0)
+shape = SubResource("BoxShape3D_floor")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
+position = Vector3(0, -0.5, 0)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="SpawnA" type="Marker3D" parent="." groups=["map_spawn_a"]]
+position = Vector3(2, 0.1, 3)
+rotation = Vector3(0, 1.570796, 0)
+
+[node name="SpawnB" type="Marker3D" parent="." groups=["map_spawn_b"]]
+position = Vector3(-2, 0.1, -3)
+rotation = Vector3(0, -1.570796, 0)
+
+[node name="NavlinkUpper" type="Marker3D" parent="." groups=["map_navlink"]]
+metadata/from_id = "lower"
+metadata/to_id = "upper"
+metadata/jump = true
+
+[node name="WaypointLower" type="Marker3D" parent="." groups=["map_waypoint"]]
+position = Vector3(0, 0.1, 4)
+metadata/waypoint_id = "lower"
+
+[node name="WaypointUpper" type="Marker3D" parent="." groups=["map_waypoint"]]
+position = Vector3(0, 4.1, -4)
+metadata/waypoint_id = "upper"
+
+[node name="SnowZone" type="Node3D" parent="." groups=["map_zone"]]
+position = Vector3(4, 0, 4)
+metadata/zone_type = "snow"
+metadata/zone_size = Vector3(5, 2, 5)
+metadata/zone_slow = 0.6
+
+[node name="Lamp" type="OmniLight3D" parent="." groups=["map_named_object"]]
+metadata/map_object_name = "test_lamp"

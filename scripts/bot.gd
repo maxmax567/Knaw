@@ -9,8 +9,40 @@ signal died(bot_team: String, killer_team: String, killer_name: String, bot_name
 const GRAVITY := 17.0
 const AUTO_LINK_DISTANCE := 14.0
 const AUTO_LINK_VERTICAL_DELTA := 2.0
+const SAFE_SPAWN_RADIUS := 12.0
 const Sounds := preload("res://scripts/sounds.gd")
 const TEAM_COLORS := {"A": Color(0.10, 0.55, 0.95), "B": Color(0.95, 0.42, 0.08)}
+
+static func select_safe_spawn(spawn_points: Array, threat_positions: Array, fallback_index: int = 0) -> Dictionary:
+    if spawn_points.is_empty():
+        return {}
+    var start_index: int = ((fallback_index % spawn_points.size()) + spawn_points.size()) % spawn_points.size()
+    var best_safe: Dictionary = {}
+    var best_safe_distance := -1.0
+    var least_risky: Dictionary = {}
+    var least_risky_distance := -1.0
+    for offset in range(spawn_points.size()):
+        var candidate: Variant = spawn_points[(start_index + offset) % spawn_points.size()]
+        if not (candidate is Dictionary):
+            continue
+        var position_value: Variant = candidate.get("position", null)
+        if not (position_value is Vector3):
+            continue
+        var candidate_position: Vector3 = position_value
+        var nearest_enemy_distance := INF
+        for threat_value in threat_positions:
+            if not (threat_value is Vector3):
+                continue
+            var threat_position: Vector3 = threat_value
+            var distance := Vector2(candidate_position.x, candidate_position.z).distance_to(Vector2(threat_position.x, threat_position.z))
+            nearest_enemy_distance = minf(nearest_enemy_distance, distance)
+        if nearest_enemy_distance > least_risky_distance:
+            least_risky = candidate
+            least_risky_distance = nearest_enemy_distance
+        if nearest_enemy_distance >= SAFE_SPAWN_RADIUS and nearest_enemy_distance > best_safe_distance:
+            best_safe = candidate
+            best_safe_distance = nearest_enemy_distance
+    return best_safe if not best_safe.is_empty() else least_risky
 
 var team := "B"
 var bot_name := "Bot"
@@ -18,6 +50,7 @@ var health := 100.0
 var max_health := 100.0
 var dead := false
 var respawn_timer := 0.0
+var respawn_spawn_index := 0
 var spawn_points: Array = []
 var waypoints: Array = []
 var navigation_links: Array = []
@@ -214,10 +247,17 @@ func respawn() -> void:
     collision_shape.disabled = false
     target_enemy = null
     seen_since = -1.0
-    if not spawn_points.is_empty():
-        var entry: Dictionary = spawn_points[randi() % spawn_points.size()]
+    var enemy_positions: Array = []
+    for combatant in combatants:
+        if not is_instance_valid(combatant) or combatant == self or str(combatant.get("team")) == team or bool(combatant.get("dead")):
+            continue
+        if combatant is Node3D:
+            enemy_positions.append((combatant as Node3D).global_position)
+    var entry := select_safe_spawn(spawn_points, enemy_positions, respawn_spawn_index)
+    if not entry.is_empty():
         global_position = entry["position"]
-        rotation.y = deg_to_rad(float(entry["yaw_deg"]))
+        rotation.y = deg_to_rad(float(entry.get("yaw_deg", 0.0)))
+    respawn_spawn_index += 1
     velocity = Vector3.ZERO
     clear_route()
     pick_waypoint()

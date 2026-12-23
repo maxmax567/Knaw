@@ -1,0 +1,9 @@
+Flat Guns East — modelos 3D
+
+Autor: Pichuliru
+Licencia: CC0 1.0 Universal (uso y adaptación sin restricciones de copyright; atribución no obligatoria, pero recomendada).
+Página del recurso: https://opengameart.org/content/cc0-flat-guns-east
+Descarga original: https://opengameart.org/sites/default/files/flat_guns_east.zip
+Licencia CC0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Esta carpeta contiene los diez modelos GLB del paquete original y una escena de galería Godot independiente. Los nombres de archivo y la geometría de los modelos se conservan del paquete.

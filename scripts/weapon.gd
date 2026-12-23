@@ -103,6 +103,7 @@ var reloading := false
 var reload_timer := 0.0
 var fire_timer := 0.0
 var fire_block_timer := 0.0
+var sprint_after_shot_timer := 0.0
 var prev_fire_held := false
 var recoil_kick := 0.0
 var pitch_kick := 0.0
@@ -550,6 +551,7 @@ func consume_yaw_kick() -> float:
 
 func update_weapon(delta: float, started: bool, aiming: bool, unstable: bool, grounded: bool, speed: float, blocked: bool, sprinting: bool = false) -> void:
     fire_timer = maxf(0.0, fire_timer - delta)
+    sprint_after_shot_timer = maxf(0.0, sprint_after_shot_timer - delta)
     melee_timer = maxf(0.0, melee_timer - delta)
     fire_block_timer = maxf(0.0, fire_block_timer - delta)
     cycle_timer = maxf(0.0, cycle_timer - delta)
@@ -660,7 +662,7 @@ func shoot(aiming: bool, unstable: bool, grounded: bool, speed: float) -> void:
     play_piece_animation("shoot")
     ammo -= 1
     fired = true
-    fire_block_timer = 0.28
+    sprint_after_shot_timer = 0.28
     recoil_kick = minf(0.09, recoil_kick + kick_amount)
     pitch_kick += recoil_pitch
     yaw_kick += randf_range(-0.0024, 0.0024) * (recoil_pitch / 0.0105)
